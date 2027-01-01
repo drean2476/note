@@ -6,7 +6,7 @@ import * as I from './importa.js';
 import { clean, clear, text, title, tagsOf, calc, seal, unseal } from './text.js';
 
 // Versione del sito; nell'app Android si legge dall'APK installato
-const APP = { v: '4.0', b: 18 };
+const APP = { v: '4.1', b: 19 };
 const PREVIEW = !!self.PREVIEW, APK = window.Android || null;   // APK: ponte con l'app Android
 const $ = id => document.getElementById(id);
 const svg = n => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 -960 960 960'); s.setAttribute('class', 'i'); s.setAttribute('aria-hidden', 'true'); const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', icons[n]); s.append(p); return s; };
@@ -108,7 +108,7 @@ function drawFolders() {
   box.scrollLeft = x;
 }
 const newFolder = () => sheet(h('h2', {}, 'Nuova cartella'), h('div', { class: 'group', style: 'margin-top:14px' }, item('create_new_folder', 'Cartella', 'Ci sposti le note che vuoi', () => folderSheet()), item('folder_special', 'Cartella smart', 'Raccoglie da sola le note con certi tag o contenuti', () => smartSheet())));
-function go(w) { where = w; $('q').value = ''; filt.clear(); finding = false; $('main').scrollTop = 0; render(); { const b = $('folders'), c = b.querySelector('[aria-pressed=true]'); if (c) b.scrollTo({ left: c.offsetLeft - b.offsetLeft - (b.clientWidth - c.offsetWidth) / 2, behavior: calm.matches ? 'auto' : 'smooth' }); } }
+function go(w) { where = w; if (sel) back(); $('q').value = ''; filt.clear(); finding = false; $('main').scrollTop = 0; render(); { const b = $('folders'), c = b.querySelector('[aria-pressed=true]'); if (c) b.scrollTo({ left: c.offsetLeft - b.offsetLeft - (b.clientWidth - c.offsetWidth) / 2, behavior: calm.matches ? 'auto' : 'smooth' }); } auto(); }
 const blank = (k, o) => ({ id: S.uid(), k, cr: Date.now(), ...o });
 // Modifica di una cartella: ogni scelta si applica subito, senza salvare
 const liveEdit = (f, get) => { let t; const now = () => { clearTimeout(t); const c = S.notes.get(f.id), o = get(); if (!c || c.del || !o || Object.keys(o).every(k => JSON.stringify(o[k]) === JSON.stringify(c[k]))) return; S.save({ ...c, ...structuredClone(o) }, true); }; return { now, soon: () => { clearTimeout(t); t = setTimeout(now, 350); } }; };
@@ -193,7 +193,7 @@ function press(el, f) { // pressione prolungata o tasto destro
   el.addEventListener('pointerdown', e => { fired = false; x = e.clientX; y = e.clientY; clearTimeout(t); if (e.pointerType !== 'mouse') t = setTimeout(() => { fired = true; f(); }, 480); });
   el.addEventListener('pointermove', e => { if (Math.hypot(e.clientX - x, e.clientY - y) > 8) clearTimeout(t); });
   for (const k of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(k, () => clearTimeout(t));
-  el.addEventListener('contextmenu', e => { e.preventDefault(); clearTimeout(t); if (!fired) { fired = true; f(); } });
+  el.addEventListener('contextmenu', e => { e.preventDefault(); clearTimeout(t); if (!fired) { fired = !desk(); popup([e.clientX, e.clientY], f); } });
   el.addEventListener('click', e => { if (fired) { e.stopImmediatePropagation(); fired = false; } }, true);
 }
 const mod = n => n.m || n.u, dateOf = n => prefs.sort === 'cr' ? n.cr : mod(n);
@@ -218,10 +218,10 @@ function row(n, q) {
   e.dataset.id = n.id; if (cur?.id === n.id) e.setAttribute('aria-current', 'true');
   if (sel) {
     const on = sel.has(n.id); e.classList.add('pick'); e.setAttribute('aria-pressed', String(on)); e.prepend(h('span', { class: 'tickc' }, svg(on ? 'check_circle-fill' : 'radio_button_unchecked')));
-    e.addEventListener('click', () => { on ? sel.delete(n.id) : sel.add(n.id); render(); }); return e;
+    e.addEventListener('click', () => { on ? sel.delete(n.id) : sel.add(n.id); render(); }); return desk() ? deskRow(e, n) : e;
   }
   press(e, () => noteMenu(n.id)); e.addEventListener('click', () => openFrom(n.id, e));
-  return prefs.view === 'gallery' ? e : swipe(e, n);
+  return desk() ? deskRow(e, n) : prefs.view === 'gallery' ? e : swipe(e, n);
 }
 // Swipe: a sinistra elimina, a destra fissa (nel Cestino: recupera)
 function swipe(e, n) {
@@ -252,13 +252,13 @@ function swipe(e, n) {
   return w;
 }
 function render() {
-  const ws = words(), q = ws.length || filt.size ? ws.join(' ') || ' ' : '', k = prefs.sort; finding ||= !!q; finding ? drawFilters() : drawFolders();
+  const ws = words(), q = ws.length || filt.size ? ws.join(' ') || ' ' : '', k = prefs.sort; finding ||= !!q; finding ? drawFilters() : drawFolders(); drawSide();
   if (where && where[0] !== '#' && !['all', 'x', 'oggi'].includes(where) && (!S.notes.has(where) || S.notes.get(where).del)) where = 'all';
   if (R) placeRec(); if (cur) backlinks();
   if (where === 'oggi' && !q) { $('fab').hidden = !!sel; drawSel(); return drawToday(); }
   const list = (q ? within(where === 'x' ? 'x' : 'all') : within(where)).filter(n => { if (!q) return true; const t = flat(n.t + '\n' + info(n).x); return ws.every(w => t.includes(w)) && FILT.every(([k, , , f]) => !filt.has(k) || f(n)); })
     .sort((a, b) => k === 't' ? (a.t || '').localeCompare(b.t || '', 'it') : dateOf(b) - dateOf(a));
-  $('title').textContent = q ? 'Risultati' : nameOf(where);
+  $('title').textContent = q ? 'Risultati' : where === 'all' && desk() ? 'Tutte le note' : nameOf(where);
   $('count').textContent = list.length === 1 ? '1 nota' : list.length + ' note';
   $('fab').hidden = where === 'x' || !!sel; drawSel();
   const wrap = l => h('div', { class: prefs.view === 'gallery' ? 'gals' : 'group' }, l.map(n => row(n, q))), out = [];
@@ -290,8 +290,9 @@ async function wipe(n) { // con la nota spariscono anche le sue immagini, se nes
 }
 async function trash(id) {
   const n = S.notes.get(id); if (!n) return;
+  const L = desk() && cur?.id === id ? order() : [], nx = L[L.indexOf(id) + 1] || L[L.indexOf(id) - 1];
   if (cur?.id === id) leave();
-  await S.save({ ...n, s: 'x', dx: Date.now(), p: false }, true); render();
+  await S.save({ ...n, s: 'x', dx: Date.now(), p: false }, true); render(); if (nx && !grid()) peek(nx);
   snack('Nota eliminata', 'Annulla', () => { const x = S.notes.get(id); if (x) S.save({ ...x, s: '', p: n.p }, true); });
 }
 function noteMenu(id) {
@@ -318,8 +319,9 @@ function noteMenu(id) {
     here && h('p', {}, `Creata ${dt(n.cr, { day: 'numeric', month: 'long', year: 'numeric' })}, ${text(cur.h).split(/\s+/).filter(Boolean).length} parole`));
 }
 function moveSheet(id, pick) {
+  if (sheetOpen && $('sheetwrap').classList.contains('pop')) popAt = popLast;
   const at = homeOf(S.notes.get(id));
-  sheet(h('h2', {}, 'Sposta in'), h('div', { class: 'group', style: 'margin-top:14px' }, [{ id: '', name: 'Nessuna cartella' }, ...folders().filter(f => !f.q)].map(f => h('button', { class: 'item', 'aria-current': f.id === at ? 'page' : null, onclick: () => pick(f.id) }, svg('folder'), h('span', {}, f.name)))));
+  sheet(h('h2', {}, 'Sposta in'), h('div', { class: 'group', style: 'margin-top:14px' }, [{ id: '', name: 'Nessuna cartella' }, ...folders().filter(f => !f.q)].map(f => h('button', { class: 'item', 'aria-current': f.id === at ? 'page' : null, onclick: () => pick(f.id) }, svg('folder'), h('span', {}, f.name))))); popAt = null;
 }
 async function share(html) {
   const t = text(html);
@@ -384,13 +386,13 @@ function show(n, o) {
   document.body.classList.add('open'); $('fmt').hidden = $('tpick').hidden = true; $('find').hidden = true; CSS.highlights?.delete('trova');
   const ro = cur.shut || n.s === 'x';
   ed.innerHTML = cur.shut ? '' : clean(cur.h); ed.contentEditable = String(!ro); $('locked').hidden = !cur.shut;
-  if (P && !cur.h?.includes(P.id)) stopPlay(); hydrate(ed); dues(); fold(); marks(); bar(); render(); tableUi(); tplRow(); paper();
+  if (P && !cur.h?.includes(P.id)) stopPlay(); hydrate(ed); dues(); fold(); marks(); bar(); render(); tableUi(); tplRow(); paper(); deskState();
   $('pane').scrollTop = 0;
 }
 function bar() {
   const n = cur; if (!n) return; const ro = n.shut || n.s === 'x';
   $('stamp').textContent = dt(mod(n), { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  $('edTools').hidden = ro; $('undoBtn').hidden = $('redoBtn').hidden = ro; $('relock').hidden = !n.lock || n.shut; $('edMore').hidden = !!n.isNew;
+  $('edTools').hidden = $('dbar').hidden = ro; $('undoBtn').hidden = $('redoBtn').hidden = ro; $('relock').hidden = !n.lock || n.shut; $('edMore').hidden = !!n.isNew;
 }
 function drop() { const n = cur; stopPlay(); cur = null; if (n && !n.isNew && !n.shut && !n.lock && n.s !== 'x' && !text(n.h) && !/<img|<table/.test(n.h)) S.destroy(n); }
 function closeEditor() { if (!cur) return; const p = commit(), n = cur; p.then(() => { if (cur === n) { drop(); shrinkTo(n.id); } }); }
@@ -425,7 +427,7 @@ function shrinkTo(id) {
 }
 const leave = () => { if (edLayer) { edLayer = false; const i = layers.length - 1; layers[i] = () => { }; back(); } stopPlay(); cur = null; document.body.classList.remove('open'); ed.replaceChildren(); };
 $('edBack').onclick = () => edLayer ? back() : closeEditor();
-$('edMore').onclick = () => cur && noteMenu(cur.id);
+$('edMore').onclick = e => cur && popup(under(e.currentTarget), () => noteMenu(cur.id));
 $('relock').onclick = lockAll;
 $('unlockBtn').onclick = () => { const n = cur; withOpen(n, o => { if (cur?.id === n.id) show(S.notes.get(n.id), o); }); };
 // Il pulsante si allarga fino a diventare la nota
@@ -437,7 +439,8 @@ async function newNote(html) {
   const r = document.createRange(); r.setStart(ed.firstChild, 0); const s = getSelection(); s.removeAllRanges(); s.addRange(r); ed.focus(); fabOpen(F); moving();
 }
 $('fab').onclick = () => newNote();
-press($('fab'), () => sheet(h('h2', {}, 'Nuova da modello'), h('div', { class: 'group', style: 'margin-top:14px' }, TPL.map(([i, t, , f]) => item(i, t, null, () => closeThen(() => newNote(f())))))));
+const tplSheet = () => sheet(h('h2', {}, 'Nuova da modello'), h('div', { class: 'group', style: 'margin-top:14px' }, TPL.map(([i, t, , f]) => item(i, t, null, () => closeThen(() => newNote(f()))))));
+press($('fab'), tplSheet);
 // Modelli: proposti finché la nota nuova è vuota
 const ul = (c, a) => `<ul class="${c}">${a.map(x => `<li>${x}</li>`).join('')}</ul>`, B0 = '<br>';
 const TPL = [
@@ -576,7 +579,7 @@ function state() {
   $('fmt').querySelectorAll('[data-t]').forEach(e => e.setAttribute('aria-pressed', String(e.dataset.t === t && !l)));
   $('fmt').querySelectorAll('[data-l]').forEach(e => e.setAttribute('aria-pressed', String(e.dataset.l === k)));
   $('fmt').querySelectorAll('[data-c]').forEach(e => { let v = false; try { v = document.queryCommandState(e.dataset.c); } catch { } e.setAttribute('aria-pressed', String(v)); });
-  tableUi();
+  deskState(); tableUi();
 }
 document.addEventListener('selectionchange', () => { const s = getSelection(); if (s.rangeCount && ed.contains(s.anchorNode)) { rng = s.getRangeAt(0).cloneRange(); state(); } });
 const restore = () => { ed.focus({ preventScroll: true }); const s = getSelection(); s.removeAllRanges(); if (rng && ed.contains(rng.startContainer)) s.addRange(rng); else { const r = new Range(); r.selectNodeContents(ed); r.collapse(false); s.addRange(r); } };
@@ -629,7 +632,7 @@ function tableMenu(k, el) {
   (k === 'c' ? [...t.rows].map(x => x.cells[i]) : [...td.parentElement.cells]).forEach(c => c?.classList.add('sel'));
   const m = $('tmenu'); m.dataset.k = k;
   m.replaceChildren(...TM[k].filter(([a]) => !(a[1] === '^' && !at) && !(a[1] === 'v' && at === end)).map(([a, l]) => h('button', { class: a[1] === '-' ? 'del' : '', onclick: () => { unsel(); tableDo(a, td); } }, l)));
-  m.hidden = false; const E = $('editor').getBoundingClientRect(), b = el.getBoundingClientRect(), low = $('edTools').getBoundingClientRect().top - E.top - 8;
+  m.hidden = false; const E = $('editor').getBoundingClientRect(), b = el.getBoundingClientRect(), low = desk() ? E.height - 8 : $('edTools').getBoundingClientRect().top - E.top - 8;
   m.style.left = Math.max(10, Math.min(E.width - m.offsetWidth - 10, b.left - E.left)) + 'px';
   m.style.top = Math.max(8, Math.min(low - m.offsetHeight, b.bottom - E.top + 6)) + 'px';
 }
@@ -760,7 +763,7 @@ let sheetOpen = false;
 function sheet(...kids) {
   $('sheet').replaceChildren(...kids.flat().filter(Boolean));
   if (!sheetOpen) { sheetOpen = true; $('sheetwrap').hidden = false; openLayer(() => { sheetOpen = false; $('sheetwrap').hidden = true; $('sheet').replaceChildren(); }); }
-  $('sheet').scrollTop = 0; $('sheet').focus({ preventScroll: true });
+  placePop(); $('sheet').scrollTop = 0; $('sheet').focus({ preventScroll: true });
 }
 $('sheetwrap').addEventListener('click', e => e.target === $('sheetwrap') && back());
 const confirmSheet = (t, d, ok, f) => sheet(h('h2', {}, t), h('p', {}, d), h('div', { class: 'acts end' }, h('button', { class: 'btn text', onclick: back }, 'Annulla'), h('button', { class: 'btn err', onclick: () => closeThen(f) }, ok)));
@@ -779,8 +782,9 @@ function statusUi() {
   const st = S.status, t = STATE[st.state][1], b = $('accBtn');
   b.replaceChildren(avatar(st.user), st.user && st.state !== 'ok' ? h('i', { class: 'dotst ' + st.state }) : '');
   b.setAttribute('aria-label', st.user ? `Account ${st.user.email}. ${t}` : 'Account e impostazioni');
-  if (!$('menuwrap').hidden) drawMenu();
+  if (!$('menuwrap').hidden) drawMenu(); if (ready0) drawSide();
 }
+let ready0 = false;
 S.onStatus(statusUi);
 let inst = null; // sul computer il browser propone di installare il sito come app
 if (!PREVIEW && !APK) { addEventListener('beforeinstallprompt', e => { e.preventDefault(); inst = e; }); addEventListener('appinstalled', () => { inst = null; snack('Note è installata'); }); }
@@ -807,8 +811,8 @@ $('menuwrap').addEventListener('click', e => e.target === $('menuwrap') && back(
 const seg = (opts, val, f) => h('div', { class: 'seg' }, opts.map(([v, l]) => h('button', { 'aria-pressed': String(v === val), onclick: () => f(v) }, l)));
 function settings() {
   const y = $('sheet').scrollTop;
-  sheet(h('h2', {}, 'Impostazioni'), 
-    h('h3', { id: 'setline' }, 'Vista'), seg([['list', 'Lista'], ['gallery', 'Griglia']], prefs.view, v => { prefs.view = v; theme(); render(); settings(); }),
+  (desk() ? (...k) => deskSettings(k) : sheet)(h('h2', {}, 'Impostazioni'), 
+    h('h3', { id: desk() ? null : 'setline' }, 'Vista'), seg([['list', 'Lista'], ['gallery', 'Griglia']], prefs.view, v => { prefs.view = v; theme(); setDesk(); if (grid()) closeEditor(); render(); settings(); }),
     h('h3', {}, 'Ordina le note per'), seg([['u', 'Modifica'], ['cr', 'Creazione'], ['t', 'Titolo']], prefs.sort, v => { prefs.sort = v; theme(); render(); settings(); }),
     h('h3', {}, 'Raggruppa per data'), seg([[true, 'Attivo'], [false, 'Non attivo']], prefs.group, v => { prefs.group = v; theme(); render(); settings(); }),
     h('h3', {}, 'Dimensione del testo nelle note'), seg([['s', 'Piccola'], ['m', 'Media'], ['l', 'Grande']], prefs.size, v => { prefs.size = v; theme(); settings(); }),
@@ -821,7 +825,7 @@ function settings() {
     h('div', { class: 'group', style: 'margin-top:14px' }, APK?.accent() ? item(prefs.seed === 'foto' && read('foto', {}).sys ? 'check' : 'sync', 'Colore adattivo', 'Segue da solo lo sfondo del telefono', () => sysColor(true)) : null, item(prefs.seed === 'foto' && !read('foto', {}).img && !read('foto', {}).sys ? 'check' : 'palette', 'Scegli un colore', 'Qualsiasi tinta, con l’intensità che vuoi', colorSheet), item(prefs.seed === 'foto' && read('foto', {}).img ? 'check' : 'image', 'Adatta a un’immagine', 'Per esempio lo sfondo del telefono', pickTheme)),
     h('h3', {}, 'Colore delle icone'), swatches(prefs.icon === 'tema' ? '-' : prefs.icon, k => { prefs.icon = k; theme(); render(); settings(); }, 'var(--on-surface-variant)'), h('div', { class: 'group', style: 'margin-top:14px' }, item(prefs.icon === 'tema' ? 'check' : 'palette', 'Segui il colore del tema', null, () => { prefs.icon = 'tema'; theme(); render(); settings(); })),
     !PREVIEW && h('h3', {}, 'Backup'), !PREVIEW && h('div', { class: 'group' }, item('download', 'Esporta le note', 'Un file .json; le note bloccate restano cifrate', exportAll), item('upload', 'Importa da un file', 'Aggiunge le note di un backup', importAll), item('call_received', 'Importa da altre app', 'Google Keep e file di testo', importSheet), APK?.backupDir && (() => { const d = APK.backupDir(), l = read('backup', 0); return d ? item('check', 'Backup automatico attivo', `Cartella ${d}. ` + (l ? 'Ultimo: ' + dt(l, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'Il primo è in corso'), backupSheet) : item('event_repeat', 'Backup automatico', 'Ogni settimana, in una cartella del telefono', () => APK.backupPick()); })()),
-    h('div', { class: 'group', style: 'margin-top:24px' }, item('info', 'Informazioni sull’app', 'Versione ' + ver().v, aboutSheet)));
+    h('div', { class: 'group', 'data-inf': '', style: 'margin-top:24px' }, item('info', 'Informazioni sull’app', 'Versione ' + ver().v, aboutSheet)));
   $('sheet').scrollTop = y;
 }
 function setCustom(r) {
@@ -1147,6 +1151,105 @@ async function actions() { // "Fatto" premuto in una notifica mentre l'app era c
 self.nativeActions = actions; self.snackNative = t => snack(t);
 self.lockDone = on => { natLast = ''; native(); snack(on ? 'L’app si apre solo con impronta o PIN' : 'Blocco dell’app disattivato'); if (sheetOpen && $('setline')) settings(); };
 
+
+/* ---------- Versione per computer ---------- */
+// Tre colonne con barra degli strumenti, menu al puntatore, trascinamento e tastiera. Telefono e tablet restano come sono.
+const DK = matchMedia('(min-width:900px) and (hover:hover) and (pointer:fine)'), desk = () => DK.matches, grid = () => desk() && prefs.view === 'gallery';
+let popAt = null, popLast = null, setTab = 'gen', dragging = null, anchor = null;
+const shutF = new Set(read('chiuse', []));
+const under = e => { const b = e.getBoundingClientRect(); return [b.left, b.bottom + 4, b.right]; };
+// Apre un foglio come menu a tendina, accanto a ciò che si è premuto
+const popup = (at, f) => { popAt = desk() ? at : null; try { f(); } finally { popAt = null; } };
+function placePop() {
+  const W = $('sheetwrap'), s = $('sheet'); W.classList.toggle('pop', !!popAt); s.style.left = s.style.top = ''; if (!popAt) return; popLast = popAt;
+  const [x, y, r] = popAt, w = s.offsetWidth, t = s.offsetHeight; s.style.left = Math.max(8, Math.min(innerWidth - w - 8, r && x + w > innerWidth - 8 ? r - w : x)) + 'px'; s.style.top = Math.max(8, Math.min(innerHeight - t - 8, y)) + 'px';
+}
+function setDesk() {
+  const B = document.body.classList, on = desk(); B.toggle('desk', on); B.toggle('dgal', grid()); B.toggle('noside', on && prefs.side === false);
+  root.style.setProperty('--w1', (prefs.w1 || 236) + 'px'); root.style.setProperty('--w2', (prefs.w2 || 304) + 'px');
+  if (on) { if (!$('sfoot').contains($('accBtn'))) $('sfoot').prepend($('accBtn')); } else if ($('sfoot').contains($('accBtn'))) $('searchbar').after($('accBtn'));
+}
+DK.addEventListener('change', () => { setDesk(); if (S.notes.size) render(); auto(); });
+const count = w => within(w).length || '';
+function drawSide() {
+  document.body.classList.toggle('finding', finding || !!filt.size); if (!desk()) return;
+  const fs = folders(), kids = pa => fs.filter(f => !f.q && (pa ? f.pa === pa : !f.pa || !S.notes.has(f.pa) || S.notes.get(f.pa).del));
+  const line = (w, ic, t, n, d = 0, arrow) => {
+    const f = S.notes.get(w), e = h('button', { class: 'sl' + (w === 'x' ? ' bin' : ''), 'aria-current': where === w ? 'page' : null, style: d ? `padding-left:${8 + d * 16}px` : null }, arrow || h('i', { class: 'ar' }), ic, h('span', {}, t), h('em', {}, String(n || '')));
+    e.addEventListener('click', () => go(w)); if (f) { press(e, () => folderMenu(f)); e.addEventListener('dblclick', () => f.q ? smartSheet(f) : folderSheet(f)); }
+    if (w === 'x' || w === 'all' || (f && !f.q)) { // si lasciano qui le note trascinate
+      e.addEventListener('dragover', v => { if (!dragging) return; v.preventDefault(); e.classList.add('over'); }); e.addEventListener('dragleave', () => e.classList.remove('over'));
+      e.addEventListener('drop', v => { v.preventDefault(); e.classList.remove('over'); const ids = dragging; dragging = null; if (ids) dropOn(w, ids); });
+    } return e;
+  };
+  const tree = (pa, d) => kids(pa).flatMap(f => { const k = kids(f.id), shut = shutF.has(f.id), ar = k.length ? h('i', { class: 'ar' + (shut ? '' : ' op'), onclick: v => { v.stopPropagation(); shut ? shutF.delete(f.id) : shutF.add(f.id); keep('chiuse', [...shutF]); drawSide(); } }, svg('keyboard_arrow_right')) : null; return [line(f.id, sign(f), f.name, count(f.id), d, ar), ...(k.length && !shut ? tree(f.id, d + 1) : [])]; });
+  const head = (t, f, l) => h('div', { class: 'sh' }, h('span', {}, t), f && btn('add', l, f)), a = agenda(), smart = fs.filter(f => f.q), tags = allTags(), b = $('stree'), y = b.scrollTop;
+  b.replaceChildren(line('all', svg('notes'), 'Tutte le note', count('all')), line('oggi', svg('today'), 'Oggi', a.late.length + a.today.length), line('x', svg('delete'), 'Cestino', count('x')),
+    head('Cartelle', () => folderSheet(), 'Nuova cartella'), ...tree('', 0), ...(kids('').length ? [] : [h('p', {}, 'Nessuna cartella')]),
+    head('Cartelle smart', () => smartSheet(), 'Nuova cartella smart'), ...smart.map(f => line(f.id, sign(f), f.name, count(f.id))),
+    ...(tags.length ? [head('Tag'), h('div', { class: 'stags' }, tags.map(t => h('button', { 'aria-pressed': String(where === t), onclick: () => go(where === t ? 'all' : t) }, t)))] : [])); b.scrollTop = y;
+  const st = S.status, u = st.user; $('swho').replaceChildren(h('b', {}, u ? u.name || u.email : 'Nessun account'), h('small', { class: st.error ? 'late' : '' }, u ? st.error ? 'Ricollega Google Drive' : STATE[st.state][1] : 'Accedi con Google'));
+}
+async function dropOn(w, ids) {
+  const old = ids.map(i => S.notes.get(i)).filter(n => n && !n.del); if (!old.length || old.every(n => w === 'x' ? n.s === 'x' : n.s !== 'x' && homeOf(n) === (w === 'all' ? '' : w))) return;
+  if (cur && ids.includes(cur.id)) { await commit(); if (w === 'x' || cur.s === 'x') leave(); }
+  for (const n of old) { const v = S.notes.get(n.id); await S.save({ ...v, ...(w === 'x' ? { s: 'x', dx: Date.now(), p: false } : { s: '', f: w === 'all' ? '' : w }) }, true); }
+  if (cur && ids.includes(cur.id)) Object.assign(cur, { f: S.notes.get(cur.id).f });
+  if (sel) back(); render(); auto();
+  snack((old.length === 1 ? 'Nota ' : old.length + ' note ') + (w === 'x' ? old.length === 1 ? 'eliminata' : 'eliminate' : (old.length === 1 ? 'spostata' : 'spostate') + ' in ' + (w === 'all' ? 'Tutte le note' : nameOf(w))), 'Annulla', async () => { for (const n of old) await S.save({ ...S.notes.get(n.id), s: n.s, f: n.f, p: n.p, dx: n.dx }, true); render(); });
+}
+const order = () => [...$('list').querySelectorAll('.row,.gal')].map(e => e.dataset.id);
+function peek(id) { const n = S.notes.get(id); if (!n) return; if (n.lock && cur?.id !== id) return commit().then(() => { if (cur) drop(); show(n); }); return edit(id); }
+function auto() { if (!desk() || grid() || where === 'oggi' || sel || finding) return; const L = order(); if (cur && (cur.isNew || L.includes(cur.id))) return; L.length ? peek(L[0]) : cur && closeEditor(); }
+function deskRow(e, n) {
+  e.draggable = true;
+  e.addEventListener('dragstart', v => { dragging = sel?.has(n.id) ? [...sel] : [n.id]; v.dataTransfer.effectAllowed = 'move'; v.dataTransfer.setData('text/plain', n.t || 'Nota'); const g = h('div', { class: 'ghost' }, dragging.length > 1 ? dragging.length + ' note' : n.t || 'Nuova nota'); document.body.append(g); v.dataTransfer.setDragImage(g, 12, 18); setTimeout(() => g.remove()); });
+  e.addEventListener('dragend', () => { dragging = null; document.querySelectorAll('.over').forEach(x => x.classList.remove('over')); });
+  e.addEventListener('click', v => { // Ctrl aggiunge, Maiusc prende l'intervallo
+    if (!(v.ctrlKey || v.metaKey || v.shiftKey)) { anchor = n.id; return; } v.stopImmediatePropagation(); v.preventDefault(); getSelection().removeAllRanges();
+    const L = order(), from = anchor && L.includes(anchor) ? anchor : cur && L.includes(cur.id) ? cur.id : n.id, [i, j] = [L.indexOf(from), L.indexOf(n.id)].sort((a, b) => a - b), add = v.shiftKey ? L.slice(i, j + 1) : [n.id];
+    if (!sel) { startSel(from); add.forEach(x => sel.add(x)); } else if (v.shiftKey) add.forEach(x => sel.add(x)); else sel.has(n.id) ? sel.delete(n.id) : sel.add(n.id); render();
+  }, true); return e;
+}
+/* Barra degli strumenti sopra la nota */
+const DT = []; // pulsanti che mostrano lo stato del testo
+{
+  const b = (i, l, f, t) => { const e = btn(i, l, tool(f)); if (t) { e.dataset.k = t; DT.push(e); } return e; }, sep = () => h('i', { class: 'sep' }), ui = f => tool(() => { f(); state(); });
+  const style = h('button', { id: 'dstyle', 'aria-label': 'Stile del paragrafo', onclick: e => { const at = under(e.currentTarget); popup(at, () => sheet(h('div', { class: 'group styl' }, [...TX, ['blockquote', 'Citazione']].map(([t, l]) => h('button', { class: 'item st-' + t, 'aria-checked': String($('dstyle').dataset.t === t), onclick: () => closeThen(() => { restore(); block(t); state(); }) }, h('span', {}, l)))))); } }, h('span', {}, 'Corpo'), svg('keyboard_arrow_down'));
+  const hl = btn('ink_highlighter', 'Evidenzia', e => { const at = under(e.currentTarget); popup(at, () => sheet(h('div', { class: 'hl' }, [1, 2, 3, 4, 5].map(i => h('button', { class: 'm' + i, 'aria-label': 'Evidenzia ' + ['viola', 'rosa', 'arancione', 'menta', 'blu'][i - 1], onclick: () => closeThen(() => { restore(); mark('m' + i); }) })), h('button', { class: 'nohl', title: 'Togli evidenziazione', 'aria-label': 'Togli evidenziazione', onclick: () => closeThen(() => { restore(); mark(''); }) }, svg('format_clear'))))); });
+  const tb = btn('table', 'Tabella', tool(() => { if (up('td')) return snack('Usa i pulsanti attorno alla tabella'); if (!$('tpick').hidden) return $('tpick').hidden = true; $('tpick').show(); $('edTools').style.left = Math.max(8, Math.min($('editor').offsetWidth - 310, tb.offsetLeft - 20)) + 'px'; }));
+  $('dbar').append(style, sep(), ...FM.map(([c, i, l]) => b(i, l, ui(() => { cmd(c); touch(); }), c)), hl, sep(),
+    b('format_list_bulleted', 'Elenco puntato', ui(() => listAs('')), 'ul'), Object.assign(b('notes', 'Elenco con trattini', ui(() => listAs('dash')), 'dash'), { className: 'ib lo' }), b('format_list_numbered', 'Elenco numerato', ui(() => listAs('ol')), 'ol'), b('checklist', 'Lista da spuntare (Ctrl+Maiusc+L)', ui(() => listAs('check')), 'check'),
+    Object.assign(btn('alarm', 'Scadenza della voce', () => dueSheet(up('ul.check>li'))), { id: 'ddue', hidden: true }), sep(), tb, btn('attach_file', 'Aggiungi allegato o link', e => popup(under(e.currentTarget), attach)), Object.assign(btn('draw', 'Disegno', sketch), { className: 'ib lo' }), Object.assign(btn('mic', 'Dettatura', dictate), { className: 'ib lo' }));
+}
+function deskState() {
+  const l = up('ul,ol'), k = !l ? '' : l.nodeName === 'OL' ? 'ol' : l.className || 'ul', e = up('h1,h2,h3,pre,blockquote'), t = e ? e.nodeName.toLowerCase() : 'div'; $('dstyle').dataset.t = t; $('dstyle').firstChild.textContent = [...TX, ['blockquote', 'Citazione']].find(x => x[0] === t)?.[1] || 'Corpo';
+  for (const b of DT) { const c = b.dataset.k; let v = c === k; if (!v && ed.contains(getSelection().anchorNode) && FM.some(f => f[0] === c)) try { v = document.queryCommandState(c); } catch { } b.setAttribute('aria-pressed', String(v)); } $('ddue').hidden = k !== 'check';
+}
+$('sideBtn').onclick = $('sideBtn2').onclick = () => { prefs.side = document.body.classList.contains('noside'); keep('prefs', prefs); setDesk(); };
+$('swho').onclick = () => $('accBtn').click(); $('dnew').onclick = () => newNote(); press($('dnew'), () => tplSheet());
+$('dsort').onclick = e => popup(under(e.currentTarget), () => { const o = (k, v, l) => h('button', { class: 'item', 'aria-checked': String(prefs[k] === v), onclick: () => closeThen(() => { prefs[k] = v; theme(); setDesk(); if (k === 'view') { if (v === 'gallery') closeEditor(); render(); auto(); } else render(); }) }, prefs[k] === v ? svg('check') : h('i', { class: 'gap' }), h('span', {}, l)); sheet(h('div', { class: 'group' }, o('view', 'list', 'Elenco'), o('view', 'gallery', 'Griglia')), h('h3', {}, 'Ordina per'), h('div', { class: 'group' }, o('sort', 'u', 'Data di modifica'), o('sort', 'cr', 'Data di creazione'), o('sort', 't', 'Titolo'))); });
+for (const [id, k, lo, hi] of [['rz1', 'w1', 190, 360], ['rz2', 'w2', 240, 520]]) $(id).addEventListener('pointerdown', e => { const x = e.clientX, w = prefs[k] || (k === 'w1' ? 236 : 304), E = $(id); E.setPointerCapture(e.pointerId); E.onpointermove = v => { prefs[k] = Math.round(Math.max(lo, Math.min(hi, w + v.clientX - x))); root.style.setProperty('--' + k, prefs[k] + 'px'); }; E.onpointerup = E.onpointercancel = () => { E.onpointermove = null; keep('prefs', prefs); tableUi(); }; });
+// Impostazioni a schede
+const CAT = { 'Ordina le note per': 'gen', Vista: 'gen', 'Raggruppa per data': 'gen', 'Dimensione del testo nelle note': 'gen', 'Voci completate in fondo alla lista': 'gen', Tema: 'asp', Colore: 'asp', 'Colore delle icone': 'asp', 'Salva le registrazioni': 'dat', Backup: 'dat' };
+const KEYS = [['Nuova nota', 'Alt+N'], ['Cerca tra le note', 'Ctrl+K'], ['Trova nella nota', 'Ctrl+F'], ['Mostra o nascondi le cartelle', 'Ctrl+\\'], ['Nota precedente o successiva', '↑  ↓'], ['Scrivi nella nota scelta', 'Invio'], ['Elimina la nota scelta', 'Canc'], ['Titolo, intestazione, sottointestazione, corpo', 'Ctrl+Alt+1…4'], ['Lista da spuntare', 'Ctrl+Maiusc+L'], ['Grassetto, corsivo, sottolineato', 'Ctrl+B  I  U'], ['Seleziona più note', 'Ctrl o Maiusc + clic']];
+function deskSettings(kids) {
+  const P = { gen: [], asp: [], dat: [], tas: [h('div', { class: 'keys' }, KEYS.map(([a, k]) => h('div', {}, h('span', {}, a), h('kbd', {}, k))))], inf: [] }; let at = 'gen', line = null;
+  for (const e of kids.flat().filter(Boolean)) { if (e.nodeName === 'H2') continue; if (e.nodeName === 'H3') { at = CAT[e.textContent] || at; P[at].push(line = h('div', { class: 'srow' }, e)); } else if (e.hasAttribute('data-inf')) P.inf.push(e); else if (line && e.classList.contains('seg') || (line && e.classList.contains('sw'))) line.append(e); else P[at].push(e); }
+  const T = [['gen', 'settings', 'Generale'], ['asp', 'palette', 'Aspetto'], ['dat', 'cloud_done', 'Dati e backup'], ['tas', 'keyboard', 'Tastiera'], ['inf', 'info', 'Informazioni']], box = h('div', { class: 'spage' }), nav = h('nav', {}, h('h2', {}, 'Impostazioni'), T.map(([k, i, l]) => h('button', { 'aria-current': k === setTab ? 'page' : null, onclick: () => { setTab = k; settings(); } }, svg(i), l)));
+  box.append(h('div', { class: 'shead' }, h('h2', { id: 'setline' }, T.find(x => x[0] === setTab)[2]), btn('close', 'Chiudi', back)), ...P[setTab]); sheet(h('div', { class: 'prefs' }, nav, box));
+}
+addEventListener('keydown', e => {
+  if (!desk() || sheetOpen || !$('welcome').hidden || !$('menuwrap').hidden) return; const c = e.ctrlKey || e.metaKey, inEd = document.activeElement === ed;
+  if (c && e.key === '\\') { e.preventDefault(); return $('sideBtn').click(); }
+  if (c && e.altKey && inEd && /^Digit[1-4]$/.test(e.code)) { e.preventDefault(); block(['h1', 'h2', 'h3', 'div'][e.code[5] - 1]); return state(); }
+  if (/^(INPUT|TEXTAREA)$/.test(document.activeElement?.nodeName) ? !(document.activeElement === $('q') && (e.key === 'ArrowDown' || e.key === 'Enter')) : inEd) return;
+  if (c || e.altKey) return; const L = order();
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!L.length || where === 'oggi') return; e.preventDefault(); const i = L.indexOf(cur?.id), id = L[Math.max(0, Math.min(L.length - 1, i < 0 ? 0 : i + (e.key === 'ArrowDown' ? 1 : -1)))]; if (document.activeElement === $('q')) $('q').blur(); anchor = id; Promise.resolve(peek(id)).then(() => $('list').querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' })); }
+  else if (e.key === 'Enter' && cur && !cur.shut && cur.s !== 'x' && !document.activeElement?.closest?.('button')) { e.preventDefault(); caret(ed.lastElementChild || ed); }
+  else if ((e.key === 'Delete' || (e.key === 'Backspace' && c)) && cur && cur.s !== 'x') { e.preventDefault(); trash(cur.id); }
+});
+
 /* ---------- Ordine a mano ---------- */
 function orderSheet(t, items, key) {
   const list = h('div', { class: 'group ord' });
@@ -1262,16 +1365,16 @@ S.onChange((ids, remote) => {
     else if (!n.dirty && n.u !== cur.u) { if (n.lock) open(n).then(o => cur?.id === n.id && show(n, o)); else show(n); return; }
   }
   if (ids && cur && ids.some(i => ['i', 'a'].includes(S.notes.get(i)?.k))) hydrate(ed);
-  render(); native();
+  render(); native(); if (!ids && ready0) auto();
 });
 $('blank').querySelector('.none>div').replaceWith(art('note'));
-theme(); statusUi(); sysColor(firstRun);
+theme(); setDesk(); statusUi(); sysColor(firstRun);
 if (!PREVIEW && history.state?.n) history.replaceState(null, '');
 try { await S.init(); } catch (e) { console.error(e); snack('Questo browser non permette di salvare le note (navigazione privata?)'); }
 if (self.seedNotes && !S.notes.size) await self.seedNotes(S, title);
 // Dopo 30 giorni le note eliminate spariscono davvero
 for (const n of live()) if (n.s === 'x' && Date.now() - n.dx > 30 * DAY) await wipe(n);
-render();
+ready0 = true; render(); auto();
 if (!read('benvenuto', 0) && !read('account', null)) welcome();
 if (!PREVIEW) {
   clientId = okId(fileCfg?.googleClientId) || okId(read('gid', ''));
