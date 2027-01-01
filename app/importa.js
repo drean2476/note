@@ -11,8 +11,8 @@ export async function zip(file) {
   for (let p = 0; p + 46 <= d.byteLength && d.getUint32(p, true) === 0x02014b50;) {
     const m = d.getUint16(p + 10, true), cs = d.getUint32(p + 20, true), us = d.getUint32(p + 24, true), nl = d.getUint16(p + 28, true), xl = d.getUint16(p + 30, true), cl = d.getUint16(p + 32, true), at = d.getUint32(p + 42, true);
     const name = td.decode(new Uint8Array(d.buffer, d.byteOffset + p + 46, nl)); p += 46 + nl + xl + cl;
-    if (!name.endsWith('/')) out.set(name, { size: us, blob: async () => {
-      if (us > 3e7) throw new Error('grande');
+    if (!name.endsWith('/')) out.set(name, { size: us, blob: async (max = 3e7) => {
+      if (us > max) throw new Error('grande');
       const l = new DataView(await file.slice(at, at + 30).arrayBuffer()), s = at + 30 + l.getUint16(26, true) + l.getUint16(28, true), b = file.slice(s, s + cs);
       return m === 0 ? b : m === 8 ? new Response(b.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob() : Promise.reject(new Error('zip'));
     } });

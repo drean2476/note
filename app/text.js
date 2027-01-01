@@ -20,6 +20,7 @@ export function clean(html) {
       if (!BLOCK.includes(t) && !INLINE.includes(t)) { o += inner; continue; }
       if (t === 'a') { const u = c.getAttribute('href') || ''; if (!/^(https?:\/\/|mailto:|tel:|#n-[\w-]+$)/i.test(u)) { o += inner; continue; } a = ` href="${clear(u)}"`; }
       if (t === 'ul' && ['check', 'dash'].includes(c.classList[0])) a = ` class="${c.classList[0]}"`;
+      if (t === 'td' && /^\d{2,3}$/.test(c.dataset.w || '')) a = ` data-w="${c.dataset.w}"`; // larghezza della colonna
       if (t === 'li' && c.hasAttribute('data-d')) a = ' data-d=""';
       if (t === 'li' && /^\d{12,14}$/.test(c.dataset.r || '')) a += ` data-r="${c.dataset.r}"`; // scadenza della voce
       if (t[0] === 'h' && c.hasAttribute('data-c')) a = ' data-c=""';

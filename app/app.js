@@ -6,7 +6,7 @@ import * as I from './importa.js';
 import { clean, clear, text, title, tagsOf, calc, seal, unseal } from './text.js';
 
 // Versione del sito; nell'app Android si legge dall'APK installato
-const APP = { v: '4.3', b: 22 };
+const APP = { v: '4.4', b: 23 };
 const PREVIEW = !!self.PREVIEW, APK = window.Android || null;   // APK: ponte con l'app Android
 const $ = id => document.getElementById(id);
 const svg = n => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 -960 960 960'); s.setAttribute('class', 'i'); s.setAttribute('aria-hidden', 'true'); const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', icons[n]); s.append(p); return s; };
@@ -78,11 +78,11 @@ function info(n) { // testo e tag ricavati una sola volta per versione
 }
 const flat = s => (s || '').toLowerCase().replace(/[\u00c0-\u024f]/g, c => c.normalize('NFD')[0]); // senza accenti, stessa lunghezza
 const norm = s => (s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-const allTags = () => [...new Set(live().filter(n => n.s !== 'x').flatMap(n => info(n).tags))].sort((a, b) => a.localeCompare(b, 'it'));
+const allTags = () => [...new Set(live().filter(n => n.s !== 'x' && !shutLk(n)).flatMap(n => info(n).tags))].sort((a, b) => a.localeCompare(b, 'it'));
 const inside = id => { const o = [id], fs = folders(); for (let i = 0; i < o.length; i++) fs.forEach(f => { if (f.pa === o[i] && o[i] && !o.includes(f.id)) o.push(f.id); }); return o; };
 const homeOf = n => S.notes.get(n.f)?.del || !S.notes.has(n.f) ? '' : n.f;
 function within(w) {
-  const L = live();
+  const L = live().filter(n => !shutLk(n));
   if (w === 'x') return L.filter(n => n.s === 'x');
   const A = L.filter(n => n.s !== 'x');
   if (w === 'all') return A; if (w === 'oggi') return [];
@@ -98,7 +98,7 @@ const real = w => w && w !== 'all' && w !== 'oggi' && w !== 'x' && w[0] !== '#' 
 const chain0 = id => { const o = []; for (let f = S.notes.get(id); f?.k === 'f' && !o.includes(f.id); f = S.notes.get(f.pa)) o.push(f.id); return o; };
 function drawFolders() {
   const fs = folders(), path = chain0(where), kids = pa => fs.filter(f => !f.q && (pa ? f.pa === pa : !f.pa || !S.notes.has(f.pa) || S.notes.get(f.pa).del));
-  const chip = (w, i, t, sub) => { const f = S.notes.get(w), e = h('button', { class: sub ? 'sub' : '', 'aria-pressed': String(where === w) }, f && sign(f), t); if (f) press(e, () => folderMenu(f)); e.addEventListener('click', () => go(w)); return e; };
+  const chip = (w, i, t, sub) => { const f = S.notes.get(w), e = h('button', { class: sub ? 'sub' : '', 'aria-pressed': String(where === w) }, f && sign(f), t, f?.lk && svg(pws.length ? 'lock_open' : 'lock-fill')); if (f) press(e, () => folderMenu(f)); e.addEventListener('click', () => go(w)); return e; };
   // Le sottocartelle compaiono accanto alla cartella quando la si apre
   const tree = (pa, d) => kids(pa).flatMap(f => [chip(f.id, 'folder', f.name, d), ...(path.includes(f.id) ? tree(f.id, d + 1) : [])]);
   const trashChip = () => { const e = chip('x', 'delete', 'Cestino'); e.classList.add('bin'); return e; };
@@ -141,9 +141,12 @@ function smartSheet(f) {
   sheet(sheetHead(f ? 'Modifica cartella smart' : 'Nuova cartella smart', live), i, box, cols,
     !live && h('div', { class: 'acts end' }, h('button', { class: 'btn text', onclick: back }, 'Annulla'), h('button', { class: 'btn fill', onclick: () => { if (!i.value.trim()) return i.focus(); if (!full()) return snack('Scegli almeno un filtro'); S.save({ ...blank('f'), ...get() }, true); back(); } }, 'Crea')));
 }
+const lkMenu = f => sheet(h('h2', {}, f.name), h('div', { class: 'group', style: 'margin-top:14px' }, item('lock_open', 'Sblocca', f.lk ? 'Poi potrai modificarla o eliminarla' : 'Contiene una cartella bloccata', () => closeThen(() => openFolder()))));
 function folderMenu(f) {
+  if (!f.q && !pws.length && inside(f.id).some(i => S.notes.get(i)?.lk)) return lkMenu(f);
   sheet(h('h2', {}, f.name), h('div', { class: 'group', style: 'margin-top:14px' }, item('edit', 'Modifica', null, () => f.q ? smartSheet(f) : folderSheet(f)),
     folders().filter(x => !x.q === !f.q && (x.pa || '') === (f.pa || '')).length > 1 && item('swap_vert', 'Riordina le cartelle', null, () => orderSheet('Ordina le cartelle', folders().filter(x => !x.q === !f.q && (x.pa || '') === (f.pa || '')).map(x => [x.id, x.name, sign(x)]), 'o')),
+    !f.q && (f.lk ? item('lock_open', 'Rimuovi il blocco', 'Le note tornano normali', () => closeThen(() => unlockFolder(f))) : !lkOf(f.pa) && item('lock', 'Blocca cartella', 'Cifra e nasconde le note', () => lockFolder(f))),
     item('delete', 'Elimina cartella', f.q ? 'Le note restano dove sono' : 'Le note vanno nel Cestino', () => closeThen(async () => {
       const ids = f.q ? [f.id] : inside(f.id);
       if (!f.q) for (const n of within(f.id)) await S.save({ ...n, s: 'x', dx: Date.now() }, true);
@@ -186,7 +189,7 @@ function period(u) {
   const y = new Date(u), s = y.getFullYear() === t.getFullYear() ? dt(u, { month: 'long' }) : String(y.getFullYear()); return s[0].toUpperCase() + s.slice(1);
 }
 const short = u => { const p = period(u); return p === 'Oggi' ? dt(u, { hour: '2-digit', minute: '2-digit' }) : p === 'Ieri' ? 'Ieri' : p === 'Ultimi 7 giorni' ? dt(u, { weekday: 'long' }) : dt(u, { day: '2-digit', month: '2-digit', year: '2-digit' }); };
-const imgSrc = id => { const r = S.notes.get(id); return r?.k === 'i' && /^data:image\/(png|jpeg|webp);base64,/.test(r.d || '') ? r.d : ''; };
+const imgSrc = id => { const r = S.notes.get(id), d = r?.lock ? imgMem.get(id) : r?.d; return r?.k === 'i' && /^data:image\/(png|jpeg|webp);base64,/.test(d || '') ? d : ''; };
 const hydrate = root => root.querySelectorAll('img[data-id]').forEach(i => { const a = i.dataset.id.startsWith('a-'), s = a ? recArt(i.dataset.id) : imgSrc(i.dataset.id); if (a) i.alt = 'Registrazione ' + (audio(i.dataset.id)?.name || ''); if (s && i.getAttribute('src') !== s) i.src = s; if (!i.alt) i.alt = 'Allegato'; });
 function press(el, f) { // pressione prolungata o tasto destro
   let t, x, y, fired;
@@ -257,12 +260,14 @@ function render() {
   if (where && where[0] !== '#' && !['all', 'x', 'oggi'].includes(where) && (!S.notes.has(where) || S.notes.get(where).del)) where = 'all';
   if (R) placeRec(); if (cur) backlinks();
   if (where === 'oggi' && !q) { $('fab').hidden = !!sel; drawSel(); return drawToday(); }
+  if (!q && !pws.length && lkOf(where)) { $('title').textContent = nameOf(where); $('count').textContent = ''; $('fab').hidden = true; drawSel(); return $('list').replaceChildren(h('div', { class: 'none lkd' }, h('div', {}, svg('lock-fill')), h('h2', {}, 'Cartella bloccata'), h('p', {}, 'Le note sono cifrate e nascoste.'), h('button', { class: 'btn fill', onclick: () => openFolder(auto) }, 'Sblocca'))); }
   const list = (q ? within(where === 'x' ? 'x' : 'all') : within(where)).filter(n => { if (!q) return true; const t = flat(n.t + '\n' + info(n).x); return ws.every(w => t.includes(w)) && FILT.every(([k, , , f]) => !filt.has(k) || f(n)); })
     .sort((a, b) => k === 't' ? (a.t || '').localeCompare(b.t || '', 'it') : dateOf(b) - dateOf(a));
   $('title').textContent = q ? 'Risultati' : where === 'all' && desk() ? 'Tutte le note' : nameOf(where);
   $('count').textContent = list.length === 1 ? '1 nota' : list.length + ' note';
   $('fab').hidden = where === 'x' || !!sel; drawSel();
   const wrap = l => h('div', { class: prefs.view === 'gallery' ? 'gals' : 'group' }, l.map(n => row(n, q))), out = [];
+  if (!q && lkOf(where)) out.push(h('div', { class: 'lkbar' }, svg('lock_open'), h('span', {}, 'Cartella sbloccata'), h('button', { onclick: lockAll }, 'Blocca ora')));
   if (where === 'x' && list.length) out.push(h('p', { class: 'hint' }, 'Le note vengono eliminate per sempre dopo 30 giorni.'), h('button', { class: 'btn err', onclick: () => confirmSheet('Svuotare il Cestino?', 'Le note spariranno per sempre da tutti i dispositivi.', 'Svuota', async () => { for (const n of within('x')) await wipe(n); render(); }) }, svg('delete-fill'), 'Svuota Cestino'));
   const pin = where === 'x' ? [] : list.filter(n => n.p).sort((a, b) => (a.po ?? -1) - (b.po ?? -1)), rest = list.filter(n => !pin.includes(n));
   if (pin.length) out.push(h('h3', {}, 'Fissate'), wrap(pin));
@@ -285,9 +290,9 @@ $('q').addEventListener('input', render);
 }, { passive: true }); }
 async function wipe(n) { // con la nota spariscono anche le sue immagini, se nessun'altra le usa
   if (S.notes.has('v-' + n.id)) await S.destroy(S.notes.get('v-' + n.id));
-  const ids = [...(n.h || '').matchAll(/<img data-id="([^"]+)"/g)].map(m => m[1]);
+  const ids = [...new Set([...[...(n.h || '').matchAll(/<img data-id="([^"]+)"/g)].map(m => m[1]), ...(n.im || [])])];
   await S.destroy(n);
-  for (const i of ids) if (S.notes.get(i) && !live().some(o => o.h?.includes(i))) i.startsWith('a-') ? await dropAudio(i) : await S.destroy(S.notes.get(i));
+  for (const i of ids) if (S.notes.get(i) && !live().some(o => o.h?.includes(i) || o.im?.includes(i))) i.startsWith('a-') ? await dropAudio(i) : await S.destroy(S.notes.get(i));
 }
 async function trash(id) {
   const n = S.notes.get(id); if (!n) return;
@@ -303,7 +308,7 @@ function noteMenu(id) {
     item('restore_from_trash', 'Recupera', null, () => closeThen(async () => { if (here) leave(); await S.save({ ...n, s: '' }, true); render(); snack('Nota recuperata'); })),
     item('delete_forever', 'Elimina per sempre', null, () => closeThen(async () => { if (here) leave(); await wipe(n); render(); }), 'danger')));
   const open = !n.lock || (here && !cur.shut), q = (ic, l, f, c = '') => h('button', { class: c, onclick: f }, svg(ic), l), G = (...k) => { const a = k.filter(Boolean); return a.length ? h('div', { class: 'group', style: 'margin-top:12px' }, a) : null; };
-  sheet(h('h2', {}, n.t || 'Nuova nota'), h('div', { class: 'quick' }, q(n.p ? 'keep-fill' : 'keep', n.p ? 'Togli' : 'Fissa', () => set({ p: !n.p })), q('drive_file_move', 'Sposta', () => moveSheet(id, f => set({ f }))), open && q('share', 'Condividi', () => share(here ? cur.h : n.h)), q('delete', 'Elimina', () => closeThen(() => trash(id)), 'danger')),
+  sheet(h('h2', {}, n.t || 'Nuova nota'), h('div', { class: 'quick' }, q(n.p ? 'keep-fill' : 'keep', n.p ? 'Togli' : 'Fissa', () => set({ p: !n.p })), q('drive_file_move', 'Sposta', () => moveSheet(id, f => { set({ f }); guardMove(f); })), open && q('share', 'Condividi', () => share(here ? cur.h : n.h)), q('delete', 'Elimina', () => closeThen(() => trash(id)), 'danger')),
     G(here && !cur.shut && item('find_in_page', 'Trova nella nota', null, () => closeThen(() => findBar())), here && !cur.shut && heads().length > 1 && item('toc', 'Indice', null, tocSheet)),
     G(item(effR(n) ? 'notifications-fill' : 'notifications', 'Promemoria', effR(n) ? whenR(effR(n)) + repL(n) : null, () => remindSheet(id)), n.lock ? item('lock_open', 'Rimuovi il blocco', null, () => closeThen(() => unlockForever(id))) : item('lock', 'Blocca con password', null, () => closeThen(() => lockNote(id))), APK?.actions && !n.lock && !n.isNew && item(pinned().includes(id) ? 'close' : 'call_received', pinned().includes(id) ? 'Togli dalla barra notifiche' : 'Tieni nella barra notifiche', null, () => closeThen(async () => { if (here) await commit(); const on = pinned().includes(id); if (!on) APK.askNotify(); keep('inbarra', on ? pinned().filter(x => x !== id) : [...pinned(), id].slice(-5)); native(); }))),
     G(n.p && !here && within('all').filter(x => x.p).length > 1 && item('swap_vert', 'Riordina le fissate', null, () => orderSheet('Ordina le note fissate', within('all').filter(x => x.p).sort((a, b) => (a.po ?? -1) - (b.po ?? -1) || dateOf(b) - dateOf(a)).map(x => [x.id, x.t || 'Nuova nota', svg('keep')]), 'po')), item('grid_4x4', 'Sfondo', (BGS.find(b => b[0] === n.bg) || BGS[0])[1], () => paperSheet(id)), S.notes.get('v-' + id)?.list?.length > 0 && open && item('history', 'Cronologia', null, () => historySheet(id)), open && item('picture_as_pdf', 'Esporta in PDF', null, () => closeThen(() => toPdf(n.t, here ? cur.h : n.h))), !here && item('check_circle-fill', 'Seleziona più note', null, () => closeThen(() => startSel(id)))),
@@ -323,37 +328,69 @@ async function share(html) {
 
 /* ---------- Blocco con password ---------- */
 let pws = [], hiddenAt = 0; // password in memoria finché l'app resta aperta
-const lockAll = () => { pws = []; if (cur?.lock && !cur.shut) { const id = cur.id; commit().then(() => { if (cur?.id === id) show(S.notes.get(id)); }); } };
+const lockAll = () => { const go = () => { pws = []; imgMem.clear(); if (cur && !cur.shut && (cur.lock || inLk(cur))) show(S.notes.get(cur.id)); render(); }; cur && !cur.shut ? commit().then(go) : go(); };
 addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else if (hiddenAt && Date.now() - hiddenAt > 18e4) lockAll(); });
-async function open(n) { for (const p of pws) { try { return { p, h: await unseal(n.lock, p) }; } catch { } } return null; }
+async function open(n) { for (const p of pws) { try { const x = await unseal(n.lock, p); await openImgs(x, p); return { p, h: x }; } catch { } } return null; }
 function askPw(t, d, ok, f, twice) {
   const mk = (id, p) => h('input', { class: 'field', id, type: 'password', placeholder: p, 'aria-label': p, autocomplete: 'off' });
   const a = mk('pw1', 'Password'), b = twice && mk('pw2', 'Ripeti la password'), m = h('p', { class: 'msg', role: 'alert' });
   sheet(h('h2', {}, t), h('p', {}, d), h('form', { onsubmit: async e => { e.preventDefault(); if (!a.value) return a.focus(); if (b && a.value !== b.value) return m.textContent = 'Le due password non coincidono.'; const r = await f(a.value); if (r) m.textContent = r; } }, a, b || '', m,
     h('div', { class: 'acts end' }, h('button', { class: 'btn text', type: 'button', onclick: back }, 'Annulla'), h('button', { class: 'btn fill' }, ok)))); a.focus();
 }
-async function lockNote(id) {
-  if (cur?.id === id) await commit();
-  const n = S.notes.get(id); if (!n) return;
-  if (/<img/.test(n.h)) return snack('Le note con immagini o registrazioni non si possono bloccare');
-  const cfg = S.notes.get('blocco');
-  const doit = async p => { const l = await seal(n.h, p); if (S.notes.has('v-' + id)) await S.destroy(S.notes.get('v-' + id)); await S.save({ ...S.notes.get(id), h: '', lock: l }, true); if (cur?.id === id) show(S.notes.get(id), { h: n.h, p }); render(); snack(/ data-r="/.test(n.h) ? 'Nota bloccata: le scadenze delle voci non avviseranno' : 'Nota bloccata', 'Blocca ora', lockAll); };
-  if (cfg && !cfg.del) {
-    for (const p of pws) { try { await unseal(cfg.v, p); return doit(p); } catch { } }
-    return askPw('Blocca la nota', 'Inserisci la password delle note bloccate.', 'Blocca', async p => { try { await unseal(cfg.v, p); } catch { return 'Password errata.'; } pws.push(p); closeThen(() => doit(p)); });
-  }
-  askPw('Crea una password', 'Vale per tutte le note bloccate. Se la dimentichi non c’è modo di recuperare il testo. Il titolo resta visibile.', 'Crea e blocca', async p => { if (p.length < 6) return 'Usa almeno 6 caratteri.'; await S.save({ id: 'blocco', k: 'c', cr: Date.now(), v: await seal('ok', p) }, true); pws.push(p); closeThen(() => doit(p)); }, true);
-}
+const lockNote = id => { const n = S.notes.get(id); if (!n) return; if (hasAudio(n) || (cur?.id === id && hasAudio(cur))) return snack('Le note con registrazioni non si possono bloccare'); return withPw('Blocca la nota', 'Inserisci la password delle note bloccate.', 'Blocca', async p => { const due = / data-r="/.test(n.h); await sealNote(id, p); render(); snack(due ? 'Nota bloccata: le scadenze delle voci non avviseranno' : 'Nota bloccata', 'Blocca ora', lockAll); }); };
 async function withOpen(n, f) {
   const o = await open(n); if (o) return f(o);
-  if (APK?.bioState?.() === 'saved') { const p = await bio(); if (p) { try { const x = await unseal(n.lock, p); pws.push(p); return f({ p, h: x }); } catch { } } }
-  askPw('Nota bloccata', 'Inserisci la password per leggerla.', 'Sblocca', async p => { try { const x = await unseal(n.lock, p); pws.push(p); closeThen(() => { f({ p, h: x }); if (APK?.bioState?.() === 'ready') snack('Vuoi usare l’impronta la prossima volta?', 'Attiva', () => APK.bioSave(p)); }); } catch { return 'Password errata.'; } });
+  if (APK?.bioState?.() === 'saved') { const p = await bio(); if (p) { try { const x = await unseal(n.lock, p); pws.push(p); await openImgs(x, p); render(); sweep(); return f({ p, h: x }); } catch { } } }
+  askPw('Nota bloccata', 'Inserisci la password per leggerla.', 'Sblocca', async p => { try { const x = await unseal(n.lock, p); pws.push(p); await openImgs(x, p); closeThen(() => { render(); sweep(); f({ p, h: x }); if (APK?.bioState?.() === 'ready') snack('Vuoi usare l’impronta la prossima volta?', 'Attiva', () => APK.bioSave(p)); }); } catch { return 'Password errata.'; } });
 }
-async function unlockForever(id) {
-  if (cur?.id === id) await commit();
-  const n = S.notes.get(id);
-  withOpen(n, async o => { if (S.notes.has('v-' + id)) await S.destroy(S.notes.get('v-' + id)); await S.save({ ...n, h: o.h, lock: null }, true); if (cur?.id === id) show(S.notes.get(id)); render(); snack('Blocco rimosso'); });
+const unlockForever = id => { const n = S.notes.get(id); if (inLk(n)) return snack('La nota è in una cartella bloccata: spostala prima altrove'); return withOpen(n, async o => { await unsealNote(id, o.p); render(); snack('Blocco rimosso'); }); };
+
+/* ---------- Cartelle bloccate e immagini cifrate ---------- */
+const imgIds = x => [...new Set([...(x || '').matchAll(/<img data-id="((?!a-)[^"]+)"/g)].map(m => m[1]))], imgMem = new Map(); // immagini decifrate: solo in memoria
+const lkOf = id => { const seen = new Set(); for (let f = S.notes.get(id); f?.k === 'f' && !f.del && !seen.has(f.id); f = S.notes.get(f.pa)) { if (f.lk) return true; seen.add(f.id); } return false; };
+const inLk = n => !n.k && lkOf(n.f), shutLk = n => !pws.length && inLk(n), hasAudio = n => /<img data-id="a-/.test(n.h || ''), salt = () => S.notes.get('blocco')?.v?.s;
+// Password unica di tutte le note bloccate: già in memoria, con l'impronta, digitata o creata la prima volta
+async function withPw(t, d, ok, f) {
+  const cfg = S.notes.get('blocco');
+  if (!cfg || cfg.del) return askPw('Crea una password', 'Vale per tutte le note e le cartelle bloccate. Se la dimentichi non c’è modo di recuperare il testo. I titoli restano leggibili nel tuo Drive.', 'Crea', async p => { if (p.length < 6) return 'Usa almeno 6 caratteri.'; await S.save({ id: 'blocco', k: 'c', cr: Date.now(), v: await seal('ok', p) }, true); pws.push(p); closeThen(() => f(p)); }, true);
+  const good = async p => { try { await unseal(cfg.v, p); return true; } catch { return false; } };
+  for (const p of pws) if (await good(p)) return f(p);
+  if (APK?.bioState?.() === 'saved') { const p = await bio(); if (p && await good(p)) { pws.push(p); return f(p); } }
+  askPw(t, d, ok, async p => { if (!await good(p)) return 'Password errata.'; pws.push(p); closeThen(() => { f(p); if (APK?.bioState?.() === 'ready') snack('Vuoi usare l’impronta la prossima volta?', 'Attiva', () => APK.bioSave(p)); }); });
 }
+async function openImgs(x, p) { for (const i of imgIds(x)) { const r = S.notes.get(i); if (r?.lock && !imgMem.has(i)) try { imgMem.set(i, await unseal(r.lock, p)); } catch { } } }
+async function sealImgs(x, p, own) {
+  for (const i of imgIds(x)) {
+    const r = S.notes.get(i); if (!r || r.del || r.lock || !r.d) continue;
+    const shared = live().some(o => o.id !== own && (o.h?.includes(`"${i}"`) || o.im?.includes(i))), id = shared ? S.uid() : i;
+    await S.save({ id, k: 'i', cr: r.cr || Date.now(), d: '', lock: await seal(r.d, p, salt()) }, true); imgMem.set(id, r.d); if (shared) x = x.replaceAll(`data-id="${i}"`, `data-id="${id}"`);
+  } return x;
+}
+async function sealNote(id, p, byFolder) {
+  if (cur?.id === id && !cur.shut) await commit(); const n = S.notes.get(id); if (!n || n.del || n.lock || hasAudio(n)) return false;
+  const x = await sealImgs(n.h, p, id), l = await seal(x, p, salt()); if (S.notes.has('v-' + id)) await S.destroy(S.notes.get('v-' + id));
+  const now = S.notes.get(id); if (!now || now.del || now.lock || now.h !== n.h) return false; // cambiata nel frattempo: si riprova al prossimo giro
+  await S.save({ ...now, h: '', lock: l, im: imgIds(x), lf: byFolder ? 1 : null }, true);
+  if (cur?.id === id) { if (x !== n.h) show(S.notes.get(id), { h: x, p }); else { cur.lock = l; cur.pw = p; cur.u = S.notes.get(id).u; bar(); } } return true;
+}
+async function unsealNote(id, p) {
+  if (cur?.id === id && !cur.shut) await commit(); const n = S.notes.get(id); if (!n?.lock || n.del) return; const x = await unseal(n.lock, p);
+  for (const i of imgIds(x)) { const r = S.notes.get(i); if (r?.lock) await S.save({ id: i, k: 'i', cr: r.cr, d: await unseal(r.lock, p) }, true); }
+  if (S.notes.has('v-' + id)) await S.destroy(S.notes.get('v-' + id)); await S.save({ ...S.notes.get(id), h: x, lock: null, im: null, lf: null }, true); if (cur?.id === id) show(S.notes.get(id));
+}
+// Cifra le note che si trovano in una cartella bloccata: nuove, spostate o arrivate da un altro dispositivo
+let sweeping = false, sweepT = 0;
+function sweep() { clearTimeout(sweepT); sweepT = setTimeout(async () => { if (sweeping || !pws.length) return; sweeping = true; try { const cfg = S.notes.get('blocco'); let p = null; for (const x of pws) try { await unseal(cfg.v, x); p = x; break; } catch { } if (p) for (const n of live()) if (inLk(n) && !n.lock && n.h && !hasAudio(n)) await sealNote(n.id, p, true); } catch (e) { console.error(e); } sweeping = false; }, 120); }
+const guardMove = f => { if (lkOf(f)) pws.length ? sweep() : setTimeout(() => withPw('Cartella bloccata', 'Inserisci la password per cifrare ciò che hai spostato.', 'Cifra', () => { render(); sweep(); }), 350); };
+const openFolder = f => withPw('Cartella bloccata', 'Inserisci la password per vedere le note.', 'Sblocca', () => { render(); sweep(); f?.(); });
+function lockFolder(f) {
+  sheet(h('h2', {}, 'Blocca “' + f.name + '”'), h('p', {}, 'Le note dentro, comprese le sottocartelle, vengono cifrate e spariscono da elenchi, ricerca e widget finché non sblocchi.'), h('p', {}, 'I titoli restano leggibili nel tuo Drive. Le note con registrazioni si nascondono ma non si cifrano, e le scadenze delle singole voci non avvisano più.'),
+    h('div', { class: 'acts end' }, h('button', { class: 'btn text', onclick: back }, 'Annulla'), h('button', { class: 'btn fill', onclick: () => closeThen(() => withPw('Blocca la cartella', 'Inserisci la password delle note bloccate.', 'Blocca', async p => {
+      await S.save({ ...S.notes.get(f.id), lk: 1 }, true); const ids = inside(f.id), L = live().filter(n => ids.includes(n.f)); snack('Cifro le note…'); for (const n of L) await sealNote(n.id, p, true); render();
+      const a = L.filter(hasAudio).length; snack('Cartella bloccata' + (a ? a === 1 ? ': 1 nota con audio è solo nascosta' : `: ${a} note con audio sono solo nascoste` : ''), 'Chiudi ora', lockAll);
+    })) }, 'Blocca')));
+}
+const unlockFolder = f => withPw('Rimuovi il blocco', 'Inserisci la password: le note torneranno normali.', 'Rimuovi', async p => { const ids = inside(f.id); await S.save({ ...S.notes.get(f.id), lk: null }, true); for (const n of live()) if (n.lf && ids.includes(n.f) && !inLk(n)) await unsealNote(n.id, p); render(); snack('Blocco della cartella rimosso'); });
 
 /* ---------- Editor ---------- */
 const ed = $('ed'), narrow = () => innerWidth < 720;
@@ -369,11 +406,11 @@ async function edit(id, html) {
   if (cur) { await commit(); drop(); }
   if (narrow() && !edLayer) { edLayer = true; openLayer(() => { edLayer = false; closeEditor(); }); }
   show(n);
-  if (n.lock) withOpen(n, o => { if (cur?.id === id) show(S.notes.get(id), o); });
+  if (n.lock) withOpen(n, o => { if (cur?.id === id) show(S.notes.get(id), o); }); else if (shutLk(n)) openFolder(() => { if (cur?.id === id) show(S.notes.get(id)); });
 }
 function show(n, o) {
   closing?.cancel(); closing = null; $('editor').style.pointerEvents = '';
-  cur = { ...n }; cur.shut = !!n.lock && !o; if (o) { cur.h = o.h; cur.pw = o.p; }
+  cur = { ...n }; cur.shut = (!!n.lock || shutLk(n)) && !o; if (o) { cur.h = o.h; cur.pw = o.p; }
   document.body.classList.add('open'); $('fmt').hidden = $('tpick').hidden = true; $('find').hidden = true; CSS.highlights?.delete('trova');
   const ro = cur.shut || n.s === 'x';
   ed.innerHTML = cur.shut ? '' : clean(cur.h); ed.contentEditable = String(!ro); $('locked').hidden = !cur.shut;
@@ -383,7 +420,7 @@ function show(n, o) {
 function bar() {
   const n = cur; if (!n) return; const ro = n.shut || n.s === 'x';
   $('stamp').textContent = dt(mod(n), { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  $('edTools').hidden = $('dbar').hidden = ro; $('undoBtn').hidden = $('redoBtn').hidden = ro; $('relock').hidden = !n.lock || n.shut; $('edMore').hidden = !!n.isNew;
+  $('edTools').hidden = $('dbar').hidden = ro; $('undoBtn').hidden = $('redoBtn').hidden = ro; $('relock').hidden = (!n.lock && !inLk(n)) || n.shut; $('edMore').hidden = !!n.isNew;
 }
 function drop() { const n = cur; stopPlay(); cur = null; if (n && !n.isNew && !n.shut && !n.lock && n.s !== 'x' && !text(n.h) && !/<img|<table/.test(n.h)) S.destroy(n); }
 function closeEditor() { if (!cur) return; const p = commit(), n = cur; p.then(() => { if (cur === n) { drop(); shrinkTo(n.id); } }); }
@@ -420,10 +457,11 @@ const leave = () => { if (edLayer) { edLayer = false; const i = layers.length - 
 $('edBack').onclick = () => edLayer ? back() : closeEditor();
 $('edMore').onclick = e => cur && popup(under(e.currentTarget), () => noteMenu(cur.id));
 $('relock').onclick = lockAll;
-$('unlockBtn').onclick = () => { const n = cur; withOpen(n, o => { if (cur?.id === n.id) show(S.notes.get(n.id), o); }); };
+$('unlockBtn').onclick = () => { const n = cur; if (!n.lock) return openFolder(() => { if (cur?.id === n.id) show(S.notes.get(n.id)); }); withOpen(n, o => { if (cur?.id === n.id) show(S.notes.get(n.id), o); }); };
 // Il pulsante si allarga fino a diventare la nota
 function fabOpen(F) { if (canMove()) growFrom(F, bgOf($('fab')), 460); }
 async function newNote(html) {
+  if (lkOf(real(where)) && !pws.length) return openFolder(() => newNote(html));
   const F = $('fab').getBoundingClientRect(); still();
   await edit(S.uid(), html || (real(where) || where[0] !== '#' ? null : `<h1><br></h1><div>${clear(where)}</div>`));
   if (html) { cur.h = ''; touch(true); }
@@ -454,10 +492,10 @@ function commit() {
   if (x === n.h) return chain;
   if (n.isNew && !text(x) && !/<img|<table/.test(x)) return chain;
   n.h = x; n.t = title(x); n.m = Date.now(); delete n.isNew; delete n.cf;
-  const { shut, pw, ...d } = n;
+  const { shut, pw, ...d } = n, fresh = !d.lock && !S.notes.has(d.id) && lkOf(d.f) && pws.length && !hasAudio(d);
   return chain = chain.then(async () => {
-    const base = S.notes.get(d.id) || {}; await keepVersion(base);
-    const v = await S.save({ ...base, ...d, p: base.p ?? d.p, f: base.f ?? d.f, po: base.po ?? null, cf: null, ...(d.lock ? { h: '', lock: await seal(d.h, pw, d.lock.s) } : {}) });
+    const base = S.notes.get(d.id) || {}; await keepVersion(base); if (fresh && base.id === undefined) { const q = pws.at(-1); d.lock = await seal(d.h, q, salt()); d.lf = 1; n.pw ??= q; n.lock ??= d.lock; }
+    const v = await S.save({ ...base, ...d, p: base.p ?? d.p, f: base.f ?? d.f, po: base.po ?? null, cf: null, ...(d.lock ? { h: '', lock: await seal(d.h, pw || n.pw, d.lock.s), im: imgIds(d.h) } : {}) });
     if (cur?.id === v.id) { cur.u = v.u; if (v.lock) cur.lock = v.lock; bar(); }
   }).catch(e => { console.error(e); snack('Impossibile salvare: spazio del dispositivo esaurito?'); });
 }
@@ -605,7 +643,7 @@ const plainOf = box => { const o = []; for (const e of box.children) for (const 
 function pasteHtml(H) {
   const d = h('div'); d.innerHTML = clean(H); const here = location.href.split('#')[0];
   d.querySelectorAll('a').forEach(a => { const u = a.getAttribute('href'); if (u.startsWith(here + '#n-')) a.setAttribute('href', u.slice(here.length)); });
-  d.querySelectorAll('img').forEach(i => { if (cur.lock || !(imgSrc(i.dataset.id) || audio(i.dataset.id))) i.remove(); });
+  d.querySelectorAll('img').forEach(i => { const a = audio(i.dataset.id), q = S.notes.get(i.dataset.id); if (a ? cur.lock : !imgSrc(i.dataset.id) || (!!q.lock !== !!cur.lock)) i.remove(); });
   const blocks = [...d.childNodes].some(isB); if (blocks) flat1(d); if (!d.hasChildNodes()) return false;
   if (!getSelection().isCollapsed) document.execCommand('delete');
   if (!ed.firstChild) ed.append(h('h1', {}, h('br')));
@@ -648,13 +686,47 @@ function histGo(d) {
 ed.addEventListener('beforeinput', e => { if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') { e.preventDefault(); histGo(e.inputType === 'historyUndo' ? -1 : 1); } });
 ed.addEventListener('keydown', e => { if (!(e.ctrlKey || e.metaKey) || e.altKey) return; const k = e.key.toLowerCase(); if (k === 'z' || k === 'y') { e.preventDefault(); histGo(k === 'y' || e.shiftKey ? 1 : -1); } });
 
+/* ---------- Avviso di aggiornamento ---------- */
+const SITE = 'https://drean2476.github.io/note/app/'; let updAt = 0, updNew = null;
+async function checkUpdate() {
+  if (PREVIEW || !navigator.onLine || Date.now() - updAt < 36e5) return; updAt = Date.now();
+  try { const r = await fetch((APK ? SITE : './') + 'version.json?' + Date.now(), { cache: 'no-store' }); if (!r.ok) return; const d = await r.json(); if (!(Number.isInteger(d.b) && d.b > +ver().b) || read('nonora', 0) === d.b) return; updNew = d; $('updv').textContent = 'Nuova versione ' + String(d.v).slice(0, 12); $('updgo').textContent = APK ? 'Scarica' : 'Aggiorna'; $('upd').hidden = false; } catch { }
+}
+$('updgo').onclick = async () => {
+  if (APK) { APK.openUrl(SITE.replace('app/', 'Note.apk')); snack('A fine scaricamento apri il file e tocca Installa: le note restano'); return; }
+  $('updgo').disabled = true; await commit(); if (cur) try { sessionStorage.riapri = cur.id; } catch { }
+  try { const g = await navigator.serviceWorker?.getRegistration(); await Promise.race([g?.update(), new Promise(k => setTimeout(k, 4000))]); await new Promise(k => setTimeout(k, 600)); } catch { } location.reload();
+};
+$('updno').onclick = () => { keep('nonora', updNew?.b); $('upd').hidden = true; };
+addEventListener('visibilitychange', () => document.hidden || checkUpdate()); setInterval(checkUpdate, 216e5); setTimeout(checkUpdate, 4000);
+
+/* ---------- Larghezza delle colonne ---------- */
+// La larghezza sta nella prima riga (data-w) e vale per tutta la colonna
+function colw(t) {
+  const R = [...t.rows], n = Math.max(0, ...R.map(r => r.cells.length)); let any = false;
+  for (let i = 0; i < n; i++) { const w = R.map(r => +r.cells[i]?.dataset.w).find(Boolean) || 0; if (w) any = true; R.forEach((r, y) => { const c = r.cells[i]; if (!c) return; y || !w ? c.removeAttribute('data-w') : c.dataset.w = w; c.style.width = c.style.minWidth = c.style.maxWidth = w ? w + 'px' : ''; if (!c.getAttribute('style')) c.removeAttribute('style'); }); }
+  t.classList.toggle('cw', any);
+}
+function keepW(t) { const f = t.rows[0]; if (f) for (const r of t.rows) [...r.cells].forEach((c, i) => { const w = f.cells[i]?.dataset.w; if (w) c.dataset.w = w; }); } // prima di spostare righe o colonne
+const edge = e => { const td = e.target.closest?.('#ed td'); if (!td || !ed.isContentEditable) return null; const b = td.getBoundingClientRect(); return e.clientX > b.right - 6 ? td : e.clientX < b.left + 5 ? td.previousElementSibling : null; };
+function resize(td, e) {
+  e.preventDefault(); e.stopPropagation(); const t = td.closest('table'), i = td.cellIndex, x = e.clientX, id = cur.id; let moved = false, w0;
+  const go = v => { if (!moved) { if (Math.abs(v.clientX - x) < 3) return; moved = true; if (!t.classList.contains('cw')) [...t.rows[0].cells].map(c => c.offsetWidth).forEach((w, k) => { t.rows[0].cells[k].dataset.w = Math.max(60, Math.min(900, w)); }); w0 = +t.rows[0].cells[i].dataset.w || td.offsetWidth; document.body.classList.add('csize'); } t.rows[0].cells[i].dataset.w = Math.round(Math.max(60, Math.min(900, w0 + v.clientX - x))); colw(t); tableUi(); };
+  const end = () => { removeEventListener('pointermove', go); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); document.body.classList.remove('csize'); if (moved && cur?.id === id) touch(true); };
+  addEventListener('pointermove', go); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+}
+ed.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !e.buttons) ed.classList.toggle('csz', !!edge(e)); });
+ed.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button) return; const td = edge(e); if (td) { edgeDown = true; resize(td, e); } else edgeDown = false; }, true);
+let edgeDown = false; ed.addEventListener('mousedown', e => { if (edgeDown) { e.preventDefault(); e.stopImmediatePropagation(); } }, true); ed.addEventListener('click', e => { if (edgeDown) { edgeDown = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+$('tsize').addEventListener('pointerdown', e => { const td = curTd(); if (td) resize(td, e); });
+
 /* ---------- Celle lunghe ---------- */
 // Nella tabella si vedono le prime righe; un tocco apre il testo intero in una finestra, dove si legge e si modifica
 let tdPick = null; const curTd = () => up('td') || (tdPick?.isConnected ? tdPick : null);
 const isLong = td => { const t = td.textContent; return t.length > 130 || td.querySelectorAll('br,div,li').length > 4; };
 const inner = td => td.querySelector(':scope>.cx')?.innerHTML ?? td.innerHTML;
 function wrapTd(td, html) { td.removeAttribute('contenteditable'); td.classList.remove('lg'); if (html !== undefined) td.innerHTML = html || '<br>'; else if (td.querySelector(':scope>.cx')) td.innerHTML = inner(td); if (isLong(td)) { const s = h('span', { class: 'cx' }); s.append(...td.childNodes); td.append(s); td.classList.add('lg'); td.contentEditable = 'false'; } }
-function cells() { const on = document.activeElement === ed ? up('td') : null; for (const td of ed.querySelectorAll('td')) if (td !== on && td.classList.contains('lg') !== isLong(td)) wrapTd(td); }
+function cells() { const on = document.activeElement === ed ? up('td') : null; for (const td of ed.querySelectorAll('td')) if (td !== on && td.classList.contains('lg') !== isLong(td)) wrapTd(td); ed.querySelectorAll('table').forEach(colw); }
 document.addEventListener('selectionchange', () => { const s = getSelection(); if (s.rangeCount && ed.contains(s.anchorNode)) { const td = up('td'); if (td) tdPick = null; if (cells.on && cells.on !== td) cells(); cells.on = td; } });
 ed.addEventListener('mousedown', e => { if (e.target.closest?.('td.lg')) e.preventDefault(); });
 ed.addEventListener('click', e => { const td = e.target.closest?.('td.lg'); if (!td || !cur || cur.shut || e.target.closest('a')) return; e.stopImmediatePropagation(); if (up('td')) getSelection().removeAllRanges(); tdPick = td; tableUi(); cellSheet(td); }, true);
@@ -672,7 +744,7 @@ function cellSheet(td) {
   $('sheetwrap').classList.add('wide');
 }
 function tableSheet(t) { // l'intera tabella, senza testi tagliati
-  const c = t.cloneNode(true); c.removeAttribute('class'); c.querySelectorAll('td').forEach((d, i) => { const o = t.querySelectorAll('td')[i]; d.className = o.classList.contains('lg') ? 'wd' : ''; d.removeAttribute('contenteditable'); d.innerHTML = inner(o); d.addEventListener('click', e => { if (!e.target.closest('a') && o.isConnected) { tdPick = o; cellSheet(o); } }); });
+  const c = t.cloneNode(true); c.removeAttribute('class'); c.querySelectorAll('td').forEach((d, i) => { const o = t.querySelectorAll('td')[i]; d.className = o.classList.contains('lg') ? 'wd' : ''; d.removeAttribute('contenteditable'); d.removeAttribute('style'); d.innerHTML = inner(o); d.addEventListener('click', e => { if (!e.target.closest('a') && o.isConnected) { tdPick = o; cellSheet(o); } }); });
   sheet(h('div', { class: 'shead' }, h('h2', {}, cur.t || 'Tabella'), btn('close', 'Chiudi', back)), h('p', { class: 'where' }, `${t.rows.length} righe, ${t.rows[0].cells.length} colonne. Tocca una cella per modificarla.`), h('div', { class: 'doc bigt' }, c)); $('sheetwrap').classList.add('wide', 'max');
 }
 
@@ -701,25 +773,27 @@ function tableDo(a, td = curTd()) {
   const swap = d => rows.forEach(r => { const c = r.cells[i], o = r.cells[i + d]; if (c && o) d < 0 ? o.before(c) : o.after(c); });
   const addR = k => { const x = h('tr', {}, [...tr.cells].map(cell)); k < 0 ? tr.before(x) : tr.after(x); to = x.cells[i]; };
   const addC = k => { rows.forEach(r => { const c = r.cells[i]; if (c) k < 0 ? c.before(cell()) : c.after(cell()); }); to = tr.cells[k < 0 ? i : i + 1]; };
-  if (a === 'r-' && rows.length === 1 || a === 'c-' && tr.cells.length === 1) a = 'x';
+  if (a === 'c0') { t.querySelectorAll('td').forEach(c => c.removeAttribute('data-w')); colw(t); tableUi(); return touch(true); }
+  keepW(t); if (a === 'r-' && rows.length === 1 || a === 'c-' && tr.cells.length === 1) a = 'x';
   ({ 'r+': () => addR(1), 'r<': () => addR(-1), 'c+': () => addC(1), 'c<': () => addC(-1),
     // i pulsanti sotto la tabella aggiungono sempre in fondo
     'R+': () => { const x = h('tr', {}, [...rows.at(-1).cells].map(cell)); rows.at(-1).after(x); to = x.cells[0]; }, 'C+': () => { rows.forEach(r => r.append(cell())); to = rows[0].cells[rows[0].cells.length - 1]; },
     'r^': () => tr.previousElementSibling?.before(tr), rv: () => tr.nextElementSibling?.after(tr), 'c^': () => swap(-1), cv: () => swap(1),
     'r-': () => { to = (tr.nextElementSibling || tr.previousElementSibling).cells[i]; tr.remove(); msg = 'Riga eliminata'; }, 'c-': () => { to = tr.cells[i ? i - 1 : 1]; rows.forEach(r => r.cells[i]?.remove()); msg = 'Colonna eliminata'; },
     x: () => { const d = h('div', {}, h('br')); t.replaceWith(d); to = d; msg = 'Tabella eliminata'; } })[a]();
+  if (a !== 'x') colw(t);
   const id = cur?.id, now = a === 'x' ? to : t;
   caret(to); to.scrollIntoView({ block: 'nearest', inline: 'nearest' }); touch(); tableUi();
   if (msg) snack(msg, 'Annulla', () => { if (cur?.id === id && now.isConnected) { was.classList.remove('tact'); was.querySelectorAll('.on,.sel').forEach(c => c.removeAttribute('class')); now.replaceWith(was); caret(was.querySelector('td')); touch(); tableUi(); } });
 }
-const TM = { c: [['c<', 'Inserisci a sinistra'], ['c+', 'Inserisci a destra'], ['c^', 'Sposta a sinistra'], ['cv', 'Sposta a destra'], ['c-', 'Elimina colonna']], r: [['r<', 'Inserisci sopra'], ['r+', 'Inserisci sotto'], ['r^', 'Sposta su'], ['rv', 'Sposta giù'], ['r-', 'Elimina riga']] };
+const TM = { c: [['c<', 'Inserisci a sinistra'], ['c+', 'Inserisci a destra'], ['c^', 'Sposta a sinistra'], ['cv', 'Sposta a destra'], ['c0', 'Larghezza automatica'], ['c-', 'Elimina colonna']], r: [['r<', 'Inserisci sopra'], ['r+', 'Inserisci sotto'], ['r^', 'Sposta su'], ['rv', 'Sposta giù'], ['r-', 'Elimina riga']] };
 const unsel = () => { $('tmenu').hidden = true; ed.querySelectorAll('td.sel').forEach(c => c.classList.remove('sel')); };
 function tableMenu(k, el) {
   const td = curTd(), was = !$('tmenu').hidden && $('tmenu').dataset.k === k; unsel(); if (!td || was) return;
   const t = td.closest('table'), i = td.cellIndex, n = td.parentElement.rowIndex, end = k === 'c' ? td.parentElement.cells.length - 1 : t.rows.length - 1, at = k === 'c' ? i : n;
   (k === 'c' ? [...t.rows].map(x => x.cells[i]) : [...td.parentElement.cells]).forEach(c => c?.classList.add('sel'));
   const m = $('tmenu'); m.dataset.k = k;
-  m.replaceChildren(...TM[k].filter(([a]) => !(a[1] === '^' && !at) && !(a[1] === 'v' && at === end)).map(([a, l]) => h('button', { class: a[1] === '-' ? 'del' : '', onclick: () => { unsel(); tableDo(a, td); } }, l)));
+  m.replaceChildren(...TM[k].filter(([a]) => !(a === 'c0' && !t.classList.contains('cw')) && !(a[1] === '^' && !at) && !(a[1] === 'v' && at === end)).map(([a, l]) => h('button', { class: a[1] === '-' ? 'del' : '', onclick: () => { unsel(); tableDo(a, td); } }, l)));
   m.hidden = false; const E = $('editor').getBoundingClientRect(), b = el.getBoundingClientRect(), low = desk() ? E.height - 8 : $('edTools').getBoundingClientRect().top - E.top - 8;
   m.style.left = Math.max(10, Math.min(E.width - m.offsetWidth - 10, b.left - E.left)) + 'px';
   m.style.top = Math.max(8, Math.min(low - m.offsetHeight, b.bottom - E.top + 6)) + 'px';
@@ -734,7 +808,7 @@ function tableUi() {
   if (!td.classList.contains('on')) { td.classList.add('on'); unsel(); } t.classList.add('tact');
   const p = $('pane'), P = p.getBoundingClientRect(), T = t.getBoundingClientRect(), C = td.getBoundingClientRect(), ox = p.scrollLeft - P.left, oy = p.scrollTop - P.top, set = (e, o) => { for (const k in o) e.style[k] = Math.round(o[k]) + 'px'; };
   const l = Math.max(C.left, T.left), w = Math.min(C.right, T.right) - l; $('tcol').hidden = w < 24;
-  set($('tcol'), { left: l + ox, top: T.top + oy - 25, width: w }); set($('trow'), { left: T.left + ox - 25, top: C.top + oy, height: C.height }); set($('tfoot'), { left: T.left + ox, top: T.bottom + oy + 8, width: T.width });
+  set($('tcol'), { left: l + ox, top: T.top + oy - 25, width: w }); $('tsize').hidden = C.right > T.right + 2 || C.right < T.left; set($('tsize'), { left: C.right + ox - 9, top: T.top + oy, height: T.height }); set($('trow'), { left: T.left + ox - 25, top: C.top + oy, height: C.height }); set($('tfoot'), { left: T.left + ox, top: T.bottom + oy + 8, width: T.width });
 }
 ed.addEventListener('scroll', e => e.target.nodeName === 'TABLE' && tableUi(), true); addEventListener('resize', () => tableUi());
 { const tro = new ResizeObserver(() => tableUi()); tro.observe(ed); }
@@ -745,9 +819,8 @@ async function shrink(src) { // al massimo 1600 px e circa 700 KB, per stare nei
   do { const k = Math.min(1, max / Math.max(src.width, src.height)), c = h('canvas', { width: Math.round(src.width * k), height: Math.round(src.height * k) }), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0, c.width, c.height); d = c.toDataURL('image/jpeg', q); max *= .8; q = Math.max(.6, q - .06); } while (d.length > 7e5 && max > 300);
   return d;
 }
-async function putImage(d) { const r = blank('i', { d }); await S.save(r, true); restore(); const i = h('img', { 'data-id': r.id, src: d, alt: 'Allegato' }), b = h('div', {}, i), n = putBlock(b); caret(n); touch(true); }
+async function putImage(d) { const r = blank('i', cur?.lock ? { d: '', lock: await seal(d, cur.pw, cur.lock.s) } : { d }); if (r.lock) imgMem.set(r.id, d); await S.save(r, true); restore(); const i = h('img', { 'data-id': r.id, src: d, alt: 'Allegato' }), b = h('div', {}, i), n = putBlock(b); caret(n); touch(true); }
 async function addFiles(fs) {
-  if (cur?.lock) return snack('Nelle note bloccate non si possono aggiungere immagini');
   for (const f of fs) { const u = URL.createObjectURL(f); try { const i = new Image(); i.src = u; await i.decode(); await putImage(await shrink(i)); } catch (e) { console.error(e); snack('Immagine non leggibile'); } URL.revokeObjectURL(u); }
 }
 const pickImg = cam => { const f = h('input', { type: 'file', accept: 'image/*', multiple: !cam, capture: cam ? 'environment' : null }); f.onchange = () => addFiles([...f.files]); f.click(); };
@@ -767,7 +840,6 @@ function noteLink() {
   draw(); sheet(h('h2', {}, 'Collega una nota'), q, box);
 }
 function sketch() {
-  if (cur?.lock) return closeThen(() => snack('Nelle note bloccate non si possono aggiungere immagini'));
   const c = h('canvas', { width: 1200, height: 1200, class: 'draw', 'aria-label': 'Area di disegno' }), g = c.getContext('2d'), hist = []; let col = '#1d1a24', t = 'pen', p;
   g.fillStyle = '#fff'; g.fillRect(0, 0, 1200, 1200); g.lineCap = g.lineJoin = 'round';
   const at = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * 1200 / r.width, (e.clientY - r.top) * 1200 / r.height]; };
@@ -913,7 +985,7 @@ function settings() {
     h('h3', {}, 'Colore'), h('div', { class: 'sw' }, Object.entries(SEEDS).map(([k, c]) => h('button', { 'aria-label': k, 'aria-pressed': String(k === prefs.seed), style: 'background:' + c, onclick: () => { prefs.seed = k; theme(); settings(); } }, k === prefs.seed ? svg('check') : ''))),
     h('div', { class: 'group', style: 'margin-top:14px' }, APK?.accent() ? item(prefs.seed === 'foto' && read('foto', {}).sys ? 'check' : 'sync', 'Colore adattivo', 'Segue da solo lo sfondo del telefono', () => sysColor(true)) : null, item(prefs.seed === 'foto' && !read('foto', {}).img && !read('foto', {}).sys ? 'check' : 'palette', 'Scegli un colore', 'Qualsiasi tinta, con l’intensità che vuoi', colorSheet), item(prefs.seed === 'foto' && read('foto', {}).img ? 'check' : 'image', 'Adatta a un’immagine', 'Per esempio lo sfondo del telefono', pickTheme)),
     h('h3', {}, 'Colore delle icone'), swatches(prefs.icon === 'tema' ? '-' : prefs.icon, k => { prefs.icon = k; theme(); render(); settings(); }, 'var(--on-surface-variant)'), h('div', { class: 'group', style: 'margin-top:14px' }, item(prefs.icon === 'tema' ? 'check' : 'palette', 'Segui il colore del tema', null, () => { prefs.icon = 'tema'; theme(); render(); settings(); })),
-    !PREVIEW && h('h3', {}, 'Backup'), !PREVIEW && h('div', { class: 'group' }, item('download', 'Esporta le note', 'Un file .json; le note bloccate restano cifrate', exportAll), item('upload', 'Importa da un file', 'Aggiunge le note di un backup', importAll), item('call_received', 'Importa da altre app', 'Google Keep e file di testo', importSheet), APK?.backupDir && (() => { const d = APK.backupDir(), l = read('backup', 0); return d ? item('check', 'Backup automatico attivo', `Cartella ${d}. ` + (l ? 'Ultimo: ' + dt(l, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'Il primo è in corso'), backupSheet) : item('event_repeat', 'Backup automatico', 'Ogni settimana, in una cartella del telefono', () => APK.backupPick()); })()),
+    !PREVIEW && h('h3', {}, 'Backup'), !PREVIEW && h('div', { class: 'group' }, item('download', 'Esporta le note', 'Note, immagini e registrazioni in un file .zip; le note bloccate restano cifrate', exportAll), item('upload', 'Importa da un file', 'Aggiunge le note di un backup', importAll), item('call_received', 'Importa da altre app', 'Google Keep e file di testo', importSheet), APK?.backupDir && (() => { const d = APK.backupDir(), l = read('backup', 0); return d ? item('check', 'Backup automatico attivo', `Cartella ${d}. ` + (l ? 'Ultimo: ' + dt(l, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'Il primo è in corso'), backupSheet) : item('event_repeat', 'Backup automatico', 'Ogni settimana, in una cartella del telefono', () => APK.backupPick()); })()),
     h('div', { class: 'group', 'data-inf': '', style: 'margin-top:24px' }, item('info', 'Informazioni sull’app', 'Versione ' + ver().v, aboutSheet)));
   $('sheet').scrollTop = y;
 }
@@ -991,29 +1063,55 @@ function snack(t, a, f) {
 }
 
 /* ---------- Backup ---------- */
-function exportAll() {
-  const d = all().map(({ dirty, base, by, ...n }) => n);
-  if (APK) return APK.saveFile(`note-backup-${new Date().toLocaleDateString('sv')}.json`, JSON.stringify({ app: 'note', v: 2, notes: d }));
-  const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ app: 'note', v: 2, notes: d })], { type: 'application/json' })), download: `note-backup-${new Date().toLocaleDateString('sv')}.json` });
-  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+/* ---------- Backup completo ---------- */
+const CRC = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ n >>> 1 : n >>> 1; return n >>> 0; });
+async function zipOf(files) { // archivio .zip senza compressione: [nome, Blob]
+  const te = new TextEncoder(), out = [], dir = []; let at = 0;
+  for (const [name, b] of files) {
+    let c = 0xffffffff; for (let i = 0; i < b.size; i += 4194304) { const u = new Uint8Array(await b.slice(i, i + 4194304).arrayBuffer()); for (let k = 0; k < u.length; k++) c = CRC[(c ^ u[k]) & 255] ^ c >>> 8; } c = (c ^ 0xffffffff) >>> 0;
+    const nm = te.encode(name), H = new DataView(new ArrayBuffer(30)), D = new DataView(new ArrayBuffer(46));
+    H.setUint32(0, 0x04034b50, true); H.setUint16(4, 20, true); H.setUint16(6, 2048, true); H.setUint16(12, 33, true); H.setUint32(14, c, true); H.setUint32(18, b.size, true); H.setUint32(22, b.size, true); H.setUint16(26, nm.length, true);
+    D.setUint32(0, 0x02014b50, true); D.setUint16(4, 20, true); D.setUint16(6, 20, true); D.setUint16(8, 2048, true); D.setUint16(14, 33, true); D.setUint32(16, c, true); D.setUint32(20, b.size, true); D.setUint32(24, b.size, true); D.setUint16(28, nm.length, true); D.setUint32(42, at, true);
+    out.push(H, nm, b); dir.push(D, nm); at += 30 + nm.length + b.size;
+  }
+  const E = new DataView(new ArrayBuffer(22)), ds = dir.reduce((a, x) => a + x.byteLength, 0); E.setUint32(0, 0x06054b50, true); E.setUint16(8, files.length, true); E.setUint16(10, files.length, true); E.setUint32(12, ds, true); E.setUint32(16, at, true);
+  return new Blob([...out, ...dir, E], { type: 'application/zip' });
 }
-// Backup settimanale: parte alla prima apertura utile, gli ultimi 5 restano nella cartella scelta
+async function packAll() { const a = []; for (const r of all()) if (r.k === 'a') { const b = await S.blobGet(r.id); if (b) a.push(['audio/' + r.id, b]); } return { blob: await zipOf([['note.json', new Blob([pack()])], ...a]), audio: a.length, lost: all().filter(r => r.k === 'a').length - a.length }; }
+let cacheBusy = false; // su Android il file passa a pezzi attraverso un'area temporanea
+async function toCache(b) { for (let i = 0; i < b.size; i += 786432) { const u = new Uint8Array(await b.slice(i, i + 786432).arrayBuffer()); let s = ''; for (let k = 0; k < u.length; k += 8192) s += String.fromCharCode(...u.subarray(k, k + 8192)); APK.fileChunk(btoa(s), i === 0); } }
+const bname = () => `note-backup-${new Date().toLocaleDateString('sv')}.zip`;
+async function exportAll() {
+  if (cacheBusy) return; cacheBusy = true; snack('Preparo il backup…');
+  try {
+    const { blob, audio, lost } = await packAll();
+    if (APK?.backupCache) { await toCache(blob); APK.fileSave(bname(), 'application/zip'); } else { const a = h('a', { href: URL.createObjectURL(blob), download: bname() }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); }
+    keep('copia', Date.now()); snack(lost ? `Backup pronto. ${lost === 1 ? '1 registrazione non è' : lost + ' registrazioni non sono'} su questo dispositivo: ascoltale una volta per includerle` : 'Backup pronto' + (audio ? `, con ${audio} registrazion${audio === 1 ? 'e' : 'i'}` : ''));
+  } catch (e) { console.error(e); snack('Backup non riuscito: spazio esaurito?'); } cacheBusy = false;
+}
+// Backup settimanale: parte alla prima apertura utile, nella cartella scelta
 const pack = () => JSON.stringify({ app: 'note', v: 2, notes: all().map(({ dirty, base, by, ...n }) => n) });
-function autoBackup(now) { if (!APK?.backupDir?.() || !live().length || (!now && Date.now() - read('backup', 0) < 7 * DAY)) return; APK.backupWrite(`note-backup-${new Date().toLocaleDateString('sv')}.json`, pack()); }
+async function autoBackup(now) {
+  if (!APK?.backupDir?.() || !live().length || cacheBusy || (!now && Date.now() - read('backup', 0) < 7 * DAY)) return; cacheBusy = true;
+  try { const { blob, audio } = await packAll(); await toCache(blob); APK.backupCache(bname(), audio ? 2 : 5); } catch (e) { console.error(e); self.backupDone(false); } cacheBusy = false;
+}
 self.backupReady = () => { autoBackup(true); if (sheetOpen && $('setline')) settings(); };
 self.backupDone = ok => { if (ok) keep('backup', Date.now()); snack(ok ? 'Backup salvato nella cartella scelta' : 'Backup non riuscito: scegli di nuovo la cartella'); if (sheetOpen && $('setline')) settings(); };
 const backupSheet = () => sheet(h('div', { class: 'shead' }, btn('arrow_back', 'Torna alle impostazioni', settings), h('h2', {}, 'Backup automatico')), h('div', { class: 'group', style: 'margin-top:14px' }, item('download', 'Salva adesso', null, () => autoBackup(true)), item('folder', 'Cambia cartella', APK.backupDir(), () => APK.backupPick()), item('close', 'Disattiva', 'I backup già salvati restano', () => { APK.backupOff(); settings(); }, 'danger')));
 function importAll() {
-  const f = h('input', { type: 'file', accept: '.json,application/json' });
+  const f = h('input', { type: 'file', accept: '.zip,.json,application/json,application/zip' });
   f.onchange = async () => {
     try {
-      const d = JSON.parse(await f.files[0].text()); if (!Array.isArray(d.notes) || d.v !== 2) throw 0; let k = 0;
+      const F = f.files[0]; if (!F) return; const Z = /\.zip$/i.test(F.name) || /zip/.test(F.type) ? await I.zip(F) : null; if (Z && !Z.has('note.json')) throw 0; if (Z) snack('Importo il backup…');
+      const d = JSON.parse(Z ? await (await Z.get('note.json').blob(3e8)).text() : await F.text()); if (!Array.isArray(d.notes) || d.v !== 2) throw 0; let k = 0;
       for (const n of d.notes) {
         if (!/^[\w-]{6,60}$/.test(n.id) || (S.notes.get(n.id) && !S.notes.get(n.id).del)) continue; // già presente: non si sovrascrive
         const { del, ...v } = n; if (v.k && !['f', 'i', 'c', 'v', 'a'].includes(v.k)) continue;
         if (!v.k) { v.h = clean(String(v.h || '')); if (!v.lock) v.t = title(v.h); k++; }
+        if (v.k === 'a') v.up = 0;
         await S.save(v);
       }
+      if (Z) for (const [name, e] of Z) { const id = /^audio\/(a-[\w-]+)$/.exec(name)?.[1], r = id && audio(id); if (r && !await S.blobGet(id)) await S.blobPut(id, new Blob([await e.blob(2e9)], { type: /^audio\//.test(r.type) ? r.type : 'audio/mp4' })); }
       snack(k === 1 ? '1 nota importata' : k + ' note importate');
     } catch { snack('Il file non è un backup valido'); }
   };
@@ -1118,7 +1216,7 @@ function tocSheet() {
     ed.blur(); $('pane').scrollTo({ top: $('pane').scrollTop + e.getBoundingClientRect().top - $('pane').getBoundingClientRect().top - 12, behavior: calm.matches ? 'auto' : 'smooth' }); }) }, h('span', {}, e.textContent.trim())))));
 }
 function backlinks() {
-  const id = cur?.id, L = !cur || cur.shut || cur.isNew ? [] : live().filter(n => n.id !== id && n.s !== 'x' && n.h?.includes(`href="#n-${id}"`)); $('cited').hidden = !L.length;
+  const id = cur?.id, L = !cur || cur.shut || cur.isNew ? [] : live().filter(n => n.id !== id && n.s !== 'x' && !shutLk(n) && n.h?.includes(`href="#n-${id}"`)); $('cited').hidden = !L.length;
   $('cited').replaceChildren(...(L.length ? [h('h3', {}, L.length === 1 ? 'Citata in 1 nota' : `Citata in ${L.length} note`), ...L.map(n => h('button', { onclick: () => edit(n.id) }, svg('link'), h('span', {}, n.t || 'Nuova nota')))] : []));
 }
 
@@ -1194,8 +1292,7 @@ const dropAudio = async id => { await S.blobDel(id).catch(console.error); const 
 async function saveAudio(r, b) {
   const name = r.name.replace(/[^\p{L}\d ._-]+/gu, '-') + (/mp4/.test(r.type) ? '.m4a' : '.webm');
   if (!APK) { const a = h('a', { href: URL.createObjectURL(b), download: name }); a.click(); return setTimeout(() => URL.revokeObjectURL(a.href), 9000); }
-  for (let i = 0; i < b.size; i += 786432) { const u = new Uint8Array(await b.slice(i, i + 786432).arrayBuffer()); let s = ''; for (let k = 0; k < u.length; k += 8192) s += String.fromCharCode(...u.subarray(k, k + 8192)); APK.fileChunk(btoa(s), i === 0); }
-  APK.fileSave(name, r.type);
+  await toCache(b); APK.fileSave(name, r.type);
 }
 // Registrazioni tolte da tutte le note: dopo 30 giorni si cancellano anche i file
 setTimeout(async () => { if (!['ok', 'off'].includes(S.status.state)) return; const t = [...S.notes.values()].filter(n => !n.k || n.k === 'v').map(n => n.k ? JSON.stringify(n.list || '') : n.h || '').join(); for (const r of all()) if (r.k === 'a' && Date.now() - r.u > 30 * DAY && !t.includes(r.id)) await dropAudio(r.id); }, 9e4);
@@ -1264,8 +1361,8 @@ function drawSide() {
   document.body.classList.toggle('finding', finding || !!filt.size); if (!desk()) return;
   const fs = folders(), kids = pa => fs.filter(f => !f.q && (pa ? f.pa === pa : !f.pa || !S.notes.has(f.pa) || S.notes.get(f.pa).del));
   const line = (w, ic, t, n, d = 0, arrow) => {
-    const f = S.notes.get(w), e = h('button', { class: 'sl' + (w === 'x' ? ' bin' : ''), 'aria-current': where === w ? 'page' : null, style: d ? `padding-left:${8 + d * 16}px` : null }, arrow || h('i', { class: 'ar' }), ic, h('span', {}, t), h('em', {}, String(n || '')));
-    e.addEventListener('click', () => go(w)); if (f) { press(e, () => folderMenu(f)); e.addEventListener('dblclick', () => f.q ? smartSheet(f) : folderSheet(f)); }
+    const f = S.notes.get(w), e = h('button', { class: 'sl' + (w === 'x' ? ' bin' : ''), 'aria-current': where === w ? 'page' : null, style: d ? `padding-left:${8 + d * 16}px` : null }, arrow || h('i', { class: 'ar' }), ic, h('span', {}, t), f?.lk ? svg(pws.length ? 'lock_open' : 'lock-fill') : null, h('em', {}, String(n || '')));
+    e.addEventListener('click', () => go(w)); if (f) { press(e, () => folderMenu(f)); e.addEventListener('dblclick', () => f.lk && !pws.length ? openFolder() : f.q ? smartSheet(f) : folderSheet(f)); }
     if (w === 'x' || w === 'all' || (f && !f.q)) { // si lasciano qui le note trascinate
       e.addEventListener('dragover', v => { if (!dragging) return; v.preventDefault(); e.classList.add('over'); }); e.addEventListener('dragleave', () => e.classList.remove('over'));
       e.addEventListener('drop', v => { v.preventDefault(); e.classList.remove('over'); const ids = dragging; dragging = null; if (ids) dropOn(w, ids); });
@@ -1284,11 +1381,11 @@ async function dropOn(w, ids) {
   if (cur && ids.includes(cur.id)) { await commit(); if (w === 'x' || cur.s === 'x') leave(); }
   for (const n of old) { const v = S.notes.get(n.id); await S.save({ ...v, ...(w === 'x' ? { s: 'x', dx: Date.now(), p: false } : { s: '', f: w === 'all' ? '' : w }) }, true); }
   if (cur && ids.includes(cur.id)) Object.assign(cur, { f: S.notes.get(cur.id).f });
-  if (sel) back(); render(); auto();
+  if (sel) back(); render(); auto(); if (w !== 'x' && w !== 'all') guardMove(w);
   snack((old.length === 1 ? 'Nota ' : old.length + ' note ') + (w === 'x' ? old.length === 1 ? 'eliminata' : 'eliminate' : (old.length === 1 ? 'spostata' : 'spostate') + ' in ' + (w === 'all' ? 'Tutte le note' : nameOf(w))), 'Annulla', async () => { for (const n of old) await S.save({ ...S.notes.get(n.id), s: n.s, f: n.f, p: n.p, dx: n.dx }, true); render(); });
 }
 const order = () => [...$('list').querySelectorAll('.row,.gal')].map(e => e.dataset.id);
-function peek(id) { const n = S.notes.get(id); if (!n) return; if (n.lock && cur?.id !== id) return commit().then(() => { if (cur) drop(); show(n); }); return edit(id); }
+function peek(id) { const n = S.notes.get(id); if (!n) return; if ((n.lock || shutLk(n)) && cur?.id !== id) return commit().then(() => { if (cur) drop(); show(n); }); return edit(id); }
 function auto() { if (!desk() || grid() || where === 'oggi' || sel || finding) return; const L = order(); if (cur && (cur.isNew || L.includes(cur.id))) return; L.length ? peek(L[0]) : cur && closeEditor(); }
 function deskRow(e, n) {
   e.draggable = true;
@@ -1409,7 +1506,7 @@ function drawSel() {
   b.replaceChildren(btn('close', 'Annulla selezione', back), h('b', {}, String(k)),
     ...(bin ? [btn('restore_from_trash', 'Recupera', run(act(n => S.save({ ...n, s: '' }, true)), num('Nota recuperata', 'note recuperate')))] : [
       btn(all ? 'keep-fill' : 'keep', all ? 'Non fissare più' : 'Fissa', run(act(n => S.save({ ...n, p: !all }, true)), num(all ? 'Nota non più fissata' : 'Nota fissata', all ? 'note non più fissate' : 'note fissate'))),
-      btn('drive_file_move', 'Sposta', () => k && sheet(h('h2', {}, 'Sposta in'), h('div', { class: 'group', style: 'margin-top:14px' }, [{ id: '', name: 'Nessuna cartella' }, ...folders().filter(f => !f.q)].map(f => item('folder', f.name, null, () => closeThen(run(act(n => S.save({ ...n, f: f.id }, true)), num('Nota spostata', 'note spostate')))))))),
+      btn('drive_file_move', 'Sposta', () => k && sheet(h('h2', {}, 'Sposta in'), h('div', { class: 'group', style: 'margin-top:14px' }, [{ id: '', name: 'Nessuna cartella' }, ...folders().filter(f => !f.q)].map(f => item('folder', f.name, null, () => { closeThen(run(act(n => S.save({ ...n, f: f.id }, true)), num('Nota spostata', 'note spostate'))); guardMove(f.id); }))))),
       btn('delete', 'Elimina', run(act(n => S.save({ ...n, s: 'x', dx: Date.now(), p: false }, true)), num('Nota eliminata', 'note eliminate')), 'del')]),
     bin ? btn('delete_forever', 'Elimina per sempre', () => k && confirmSheet('Eliminare per sempre?', num('La nota sparirà', 'note spariranno')(k) + ' da tutti i dispositivi.', 'Elimina', run(wipe, num('Nota eliminata', 'note eliminate'))), 'del') : '');
 }
@@ -1432,10 +1529,10 @@ let natT, natLast = '';
 function native() { // notifiche e widget leggono da qui: mai il testo delle note bloccate
   if (!APK?.publish) return; clearTimeout(natT);
   natT = setTimeout(() => {
-    const L = within('all'), hide = APK.lockState?.() === 'on', due = new Map();
+    const A0 = live().filter(n => n.s !== 'x'), L = A0.filter(n => !inLk(n)), hide = APK.lockState?.() === 'on', due = new Map();
     for (const n of L) for (const x of info(n).open) if (x.at > Date.now()) { const k = n.id + '/' + x.at, d = due.get(k); d ? d.t += ', ' + x.x.slice(0, 80) : due.set(k, { id: n.id, k, t: x.x.slice(0, 120), s: n.t || 'Nota', at: x.at, base: x.at, rep: '' }); }
-    const inb = pinned().map(i => S.notes.get(i)).filter(n => n && !n.del && !n.lock && n.s !== 'x').map(n => { const l = info(n).x.split('\n').slice(1).filter(x => x.trim()), c = l.filter(x => x[0] === '☑').length; return { id: n.id, t: n.t || 'Nota', x: l.filter(x => x[0] !== '☑').join('\n').slice(0, 900) + (c ? `\n${c === 1 ? '1 completata' : c + ' completate'}` : '') }; });
-    const o = JSON.stringify({ r: [...L.filter(effR).map(n => ({ id: n.id, k: n.id, t: n.t || 'Nota', at: effR(n), base: n.r, rep: n.rr || '' })), ...due.values()].sort((a, b) => a.at - b.at).slice(0, 200), ids: L.map(n => n.id).join(' '), n: inb, w: L.slice().sort((a, b) => !!b.p - !!a.p || (a.p && (a.po ?? -1) - (b.po ?? -1)) || mod(b) - mod(a)).slice(0, 5).map(n => ({ id: n.id, t: n.t || 'Nuova nota', x: hide ? '' : n.lock ? 'Bloccata' : info(n).x.split('\n').slice(1).join(' ').slice(0, 90), p: !!n.p })) });
+    const inb = pinned().map(i => S.notes.get(i)).filter(n => n && !n.del && !n.lock && !inLk(n) && n.s !== 'x').map(n => { const l = info(n).x.split('\n').slice(1).filter(x => x.trim()), c = l.filter(x => x[0] === '☑').length; return { id: n.id, t: n.t || 'Nota', x: l.filter(x => x[0] !== '☑').join('\n').slice(0, 900) + (c ? `\n${c === 1 ? '1 completata' : c + ' completate'}` : '') }; });
+    const o = JSON.stringify({ r: [...A0.filter(effR).map(n => ({ id: n.id, k: n.id, t: inLk(n) ? 'Nota in una cartella bloccata' : n.t || 'Nota', at: effR(n), base: n.r, rep: n.rr || '' })), ...due.values()].sort((a, b) => a.at - b.at).slice(0, 200), ids: A0.map(n => n.id).join(' '), n: inb, w: L.slice().sort((a, b) => !!b.p - !!a.p || (a.p && (a.po ?? -1) - (b.po ?? -1)) || mod(b) - mod(a)).slice(0, 5).map(n => ({ id: n.id, t: n.t || 'Nuova nota', x: hide ? '' : n.lock ? 'Bloccata' : info(n).x.split('\n').slice(1).join(' ').slice(0, 90), p: !!n.p })) });
     if (o !== natLast) APK.publish(natLast = o);
   }, 600);
 }
@@ -1457,7 +1554,7 @@ S.onChange((ids, remote) => {
     else if (!n.dirty && n.u !== cur.u) { if (n.lock) open(n).then(o => cur?.id === n.id && show(n, o)); else show(n); return; }
   }
   if (ids && cur && ids.some(i => ['i', 'a'].includes(S.notes.get(i)?.k))) hydrate(ed);
-  render(); native(); if (!ids && ready0) auto();
+  render(); native(); sweep(); if (!ids && ready0) auto();
 });
 $('blank').querySelector('.none>div').replaceWith(art('note')); $('blank').querySelector('.none').append(h('div', { class: 'start' }, h('button', { class: 'btn fill', onclick: () => newNote() }, 'Nuova nota'), h('div', {}, h('kbd', {}, 'Alt+N'), 'nuova nota', h('kbd', {}, 'Ctrl+K'), 'cerca')));
 theme(); setDesk(); statusUi(); sysColor(firstRun);
@@ -1467,6 +1564,7 @@ if (self.seedNotes && !S.notes.size) await self.seedNotes(S, title);
 // Dopo 30 giorni le note eliminate spariscono davvero
 for (const n of live()) if (n.s === 'x' && Date.now() - n.dx > 30 * DAY) await wipe(n);
 ready0 = true; render(); auto();
+try { const id = sessionStorage.riapri; sessionStorage.removeItem('riapri'); if (id && S.notes.get(id) && !S.notes.get(id).del) peek(id); } catch { }
 if (!read('benvenuto', 0) && !read('account', null)) welcome();
 if (!PREVIEW) {
   clientId = okId(fileCfg?.googleClientId) || okId(read('gid', ''));
