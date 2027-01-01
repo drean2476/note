@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Note</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#fdf7ff">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="themes.css">
+<link rel="stylesheet" href="style.css">
+<script>
+// Tema applicato prima del primo disegno, per evitare lampi
+try{const p=JSON.parse(localStorage.prefs||'{}'),d=p.theme==='dark'||p.theme==='amoled'||(p.theme!=='light'&&(window.Android?Android.isDark():matchMedia('(prefers-color-scheme:dark)').matches));
+document.documentElement.toggleAttribute('data-dark',d);document.documentElement.toggleAttribute('data-amoled',p.theme==='amoled');if(p.seed)document.documentElement.dataset.seed=p.seed;if(localStorage.foto){const s=document.createElement('style');s.id='foto';s.textContent=JSON.parse(localStorage.foto).css;document.head.append(s)}}catch{}
+</script>
+</head>
+<body>
+<div id="app">
+  <main id="main">
+    <div class="top"><div id="searchbar"><span data-i="search"></span><input id="q" type="search" placeholder="Cerca" aria-label="Cerca nelle note" autocomplete="off"></div><button id="accBtn"></button></div>
+    <div id="recbar" role="status" hidden><i></i><b id="rectime"></b><span>Registrazione</span><button id="recpause" class="ib"></button><button id="recstop" class="ib on" aria-label="Termina la registrazione"><span data-i="stop-fill"></span></button></div>
+    <div id="head"><h1 id="title">Note</h1></div><p id="count"></p>
+    <nav id="folders" aria-label="Cartelle"></nav>
+    <div id="list"></div>
+  </main>
+  <div id="selbar" role="toolbar" aria-label="Note selezionate" hidden></div>
+  <button id="fab" aria-label="Nuova nota"><span data-i="edit_square"></span></button>
+  <section id="editor" aria-label="Nota">
+    <div id="edTop" class="top"><button id="edBack" class="ib" aria-label="Torna all’elenco"><span data-i="arrow_back"></span></button><i></i><button id="relock" class="ib" aria-label="Blocca ora"><span data-i="lock_open"></span></button><button id="undoBtn" class="ib" aria-label="Annulla"><span data-i="undo"></span></button><button id="redoBtn" class="ib" aria-label="Ripeti"><span data-i="redo"></span></button><button id="edMore" class="ib" aria-label="Azioni sulla nota"><span data-i="more_vert"></span></button></div>
+    <div id="player" hidden role="group" aria-label="Registrazione"><button id="pplay" class="ib on"></button><div><div><b id="pname"></b><span id="ptime"></span></div><input id="pseek" type="range" min="0" step="0.1" value="0" aria-label="Posizione"></div><button id="pback" class="ib" aria-label="Indietro di 10 secondi"><span data-i="replay_10"></span></button><button id="prate" class="ib" aria-label="Velocità"></button><button id="pmore" class="ib" aria-label="Azioni sulla registrazione"><span data-i="more_vert"></span></button><button id="pclose" class="ib" aria-label="Chiudi lettore"><span data-i="close"></span></button></div>
+    <div id="find" hidden><input id="fq" placeholder="Trova nella nota" aria-label="Trova nella nota"><span id="fn"></span><button id="fnext" class="ib" aria-label="Successivo"><span data-i="keyboard_arrow_down"></span></button><button id="fclose" class="ib" aria-label="Chiudi ricerca"><span data-i="close"></span></button></div>
+    <div id="pane"><div id="stamp"></div><div id="ed" class="doc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Testo della nota" spellcheck="true"></div><div id="tpl" hidden></div><div id="cited" hidden></div><div id="tov" hidden><button id="tcol" aria-label="Azioni sulla colonna"><i></i></button><button id="trow" aria-label="Azioni sulla riga"><i></i></button><div id="tfoot"></div></div>
+      <div id="locked" class="none" hidden><div><span data-i="lock-fill"></span></div><h2>Nota bloccata</h2><button id="unlockBtn" class="btn fill">Sblocca</button></div></div>
+    <div id="edTools"><div id="fmt" hidden></div><div id="tpick" hidden></div><div class="tool" role="toolbar" aria-label="Strumenti nota"></div></div>
+    <div id="tmenu" role="menu" hidden></div>
+    <div id="blank"><div class="none"><div><span data-i="edit_note"></span></div><h2>Scegli una nota</h2>oppure creane una nuova.</div></div>
+  </section>
+</div>
+<section id="welcome" hidden aria-label="Benvenuto"><div id="wart"></div><h1>Le tue note, ovunque</h1><p>Accedi con Google per salvarle nel tuo Drive e ritrovarle su tutti i dispositivi.</p><button id="wlogin" class="btn fill">Accedi con Google</button><button id="wskip" class="btn text">Continua senza account</button><small>L’app vede soltanto la propria cartella, non gli altri file di Drive.</small></section>
+<div id="menuwrap" hidden><div id="menu" role="dialog" aria-label="Account" tabindex="-1"></div></div>
+<div id="sheetwrap" hidden><div id="sheet" role="dialog" aria-modal="true" tabindex="-1"></div></div>
+<div id="snack" role="status" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
