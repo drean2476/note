@@ -6,7 +6,7 @@ import * as I from './importa.js';
 import { clean, clear, text, title, tagsOf, calc, seal, unseal } from './text.js';
 
 // Versione del sito; nell'app Android si legge dall'APK installato
-const APP = { v: '4.2', b: 20 };
+const APP = { v: '4.2.1', b: 21 };
 const PREVIEW = !!self.PREVIEW, APK = window.Android || null;   // APK: ponte con l'app Android
 const $ = id => document.getElementById(id);
 const svg = n => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 -960 960 960'); s.setAttribute('class', 'i'); s.setAttribute('aria-hidden', 'true'); const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', icons[n]); s.append(p); return s; };
@@ -1324,7 +1324,7 @@ function deskState() {
   for (const b of DT) { const c = b.dataset.k; let v = c === k; if (!v && ed.contains(getSelection().anchorNode) && FM.some(f => f[0] === c)) try { v = document.queryCommandState(c); } catch { } b.setAttribute('aria-pressed', String(v)); } $('ddue').hidden = k !== 'check';
 }
 $('sideBtn').onclick = $('sideBtn2').onclick = () => { prefs.side = document.body.classList.contains('noside'); keep('prefs', prefs); setDesk(); };
-$('swho').onclick = () => $('accBtn').click(); $('dnew').onclick = () => newNote(); press($('dnew'), () => tplSheet());
+$('swho').onclick = () => { const e = S.status.error; e === 'login' || e === 'scope' || (!S.status.user && !PREVIEW) ? signin() : $('accBtn').click(); }; $('dnew').onclick = () => newNote(); press($('dnew'), () => tplSheet());
 $('dsort').onclick = e => popup(under(e.currentTarget), () => { const o = (k, v, l) => h('button', { class: 'item', 'aria-checked': String(prefs[k] === v), onclick: () => closeThen(() => { prefs[k] = v; theme(); setDesk(); if (k === 'view') { if (v === 'gallery') closeEditor(); render(); auto(); } else render(); }) }, prefs[k] === v ? svg('check') : h('i', { class: 'gap' }), h('span', {}, l)); sheet(h('div', { class: 'group' }, o('view', 'list', 'Elenco'), o('view', 'gallery', 'Griglia')), h('h3', {}, 'Ordina per'), h('div', { class: 'group' }, o('sort', 'u', 'Data di modifica'), o('sort', 'cr', 'Data di creazione'), o('sort', 't', 'Titolo'))); });
 for (const [id, k, lo, hi] of [['rz1', 'w1', 190, 360], ['rz2', 'w2', 240, 520]]) $(id).addEventListener('pointerdown', e => { const x = e.clientX, w = prefs[k] || (k === 'w1' ? 236 : 304), E = $(id); E.setPointerCapture(e.pointerId); E.onpointermove = v => { prefs[k] = Math.round(Math.max(lo, Math.min(hi, w + v.clientX - x))); root.style.setProperty('--' + k, prefs[k] + 'px'); }; E.onpointerup = E.onpointercancel = () => { E.onpointermove = null; keep('prefs', prefs); tableUi(); }; });
 // Impostazioni a schede
