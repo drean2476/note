@@ -6,7 +6,7 @@ import * as I from './importa.js';
 import { clean, clear, text, title, tagsOf, calc, seal, unseal } from './text.js';
 
 // Versione del sito; nell'app Android si legge dall'APK installato
-const APP = { v: '4.2.1', b: 21 };
+const APP = { v: '4.3', b: 22 };
 const PREVIEW = !!self.PREVIEW, APK = window.Android || null;   // APK: ponte con l'app Android
 const $ = id => document.getElementById(id);
 const svg = n => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 -960 960 960'); s.setAttribute('class', 'i'); s.setAttribute('aria-hidden', 'true'); const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', icons[n]); s.append(p); return s; };
@@ -73,7 +73,7 @@ const ownText = li => { const c = li.cloneNode(true); c.querySelectorAll('ul,ol'
 const openOf = x => { const t = h('template'); t.innerHTML = x; return [...t.content.querySelectorAll('ul.check>li')].map((li, i) => ({ i, d: li.hasAttribute('data-d'), x: ownText(li), at: +li.getAttribute('data-r') || 0 })).filter(o => !o.d && o.x); };
 function info(n) { // testo e tag ricavati una sola volta per versione
   let c = cache.get(n.id);
-  if (!c || c.u !== n.u) cache.set(n.id, c = { u: n.u, x: n.lock ? '' : text(n.h), tags: n.lock ? [] : tagsOf(n.h), check: /class="check"/.test(n.h), open: n.lock || !/class="check"/.test(n.h) ? [] : openOf(n.h), att: /<img|<table/.test(n.h), img: /<img data-id="(?!a-)/.test(n.h), aud: /<img data-id="a-/.test(n.h), tab: /<table/.test(n.h) });
+  if (!c || c.u !== n.u) cache.set(n.id, c = { u: n.u, x: n.lock ? '' : text(n.h), tags: n.lock ? [] : tagsOf(n.h), check: /class="check"/.test(n.h), tot: n.lock ? 0 : (n.h.match(/<ul class="check">[\s\S]*?<\/ul>/g) || []).join('').split('<li').length - 1, open: n.lock || !/class="check"/.test(n.h) ? [] : openOf(n.h), att: /<img|<table/.test(n.h), img: /<img data-id="(?!a-)/.test(n.h), aud: /<img data-id="a-/.test(n.h), tab: /<table/.test(n.h) });
   return c;
 }
 const flat = s => (s || '').toLowerCase().replace(/[\u00c0-\u024f]/g, c => c.normalize('NFD')[0]); // senza accenti, stessa lunghezza
@@ -199,7 +199,8 @@ function press(el, f) { // pressione prolungata o tasto destro
 const mod = n => n.m || n.u, dateOf = n => prefs.sort === 'cr' ? n.cr : mod(n);
 function row(n, q) {
   const i = info(n), d = dateOf(n);
-  let sn = n.lock ? 'Bloccata' : i.x.split('\n').slice(1).filter(Boolean).join(' ').slice(0, 160);
+  const prog = !n.lock && i.tot > 0 && !q ? h('span', { class: 'prog' }, h('i', {}, h('b', { style: `width:${(i.tot - i.open.length) / i.tot * 100}%` })), i.open.length ? `${i.tot - i.open.length} di ${i.tot}` : 'Completata') : null;
+  let sn = n.lock ? 'Bloccata' : i.x.split('\n').slice(1).filter(x => x && (q || !/^[☐☑]/.test(x))).join(' ').slice(0, 160);
   const ws = q ? words() : [];
   if (ws.length && !n.lock) { const b = i.x.split('\n').slice(1).join(' '), k = Math.min(...ws.map(w => { const j = flat(b).indexOf(w); return j < 0 ? 1e9 : j; })); if (k > 34 && k < 1e9) sn = '…' + b.slice(k - 18, k + 130); }
   const left = n.s === 'x' ? Math.max(0, 30 - Math.floor((Date.now() - n.dx) / DAY)) : 0;
@@ -213,7 +214,7 @@ function row(n, q) {
     e = h('button', { class: 'gal' }, th, h('b', {}, n.p && svg('keep-fill'), n.t || 'Nuova nota'), meta);
   } else {
     const fo = S.notes.get(homeOf(n)), sh = (where === 'all' || q || where[0] === '#') && fo;
-    e = h('button', { class: 'row' }, h('div', {}, h('b', {}, n.lock && svg('lock-fill'), h('span', {}, hl(n.t || 'Nuova nota', ws))), h('p', {}, h('time', {}, meta.firstChild.textContent), ...(sn ? hl(sn, ws) : ['Nessun altro testo'])), n.cf || sh || effR(n) ? h('small', {}, sh && sign(fo), [sh && fo.name, n.cf && 'Copia da unire'].filter(Boolean).join(' · '), effR(n) > 0 && h('span', { class: 'bell' }, svg(n.rr ? 'event_repeat' : 'notifications-fill'), whenR(effR(n)))) : null), src && h('img', { src, alt: '' }));
+    e = h('button', { class: 'row' }, h('div', {}, h('b', {}, n.lock && svg('lock-fill'), h('span', {}, hl(n.t || 'Nuova nota', ws))), h('p', {}, h('time', {}, meta.firstChild.textContent), ...(sn ? hl(sn, ws) : [prog ? 'Lista' : 'Nessun altro testo'])), n.cf || sh || effR(n) || prog ? h('small', {}, sh && sign(fo), [sh && fo.name, n.cf && 'Copia da unire'].filter(Boolean).join(' · '), prog, effR(n) > 0 && h('span', { class: 'bell' }, svg(n.rr ? 'event_repeat' : 'notifications-fill'), whenR(effR(n)))) : null), src && h('img', { src, alt: '' }));
   }
   e.dataset.id = n.id; if (cur?.id === n.id) e.setAttribute('aria-current', 'true');
   if (sel) {
@@ -301,21 +302,11 @@ function noteMenu(id) {
   if (n.s === 'x') return sheet(h('h2', {}, n.t || 'Nuova nota'), h('div', { class: 'group', style: 'margin-top:14px' },
     item('restore_from_trash', 'Recupera', null, () => closeThen(async () => { if (here) leave(); await S.save({ ...n, s: '' }, true); render(); snack('Nota recuperata'); })),
     item('delete_forever', 'Elimina per sempre', null, () => closeThen(async () => { if (here) leave(); await wipe(n); render(); }), 'danger')));
-  sheet(h('h2', {}, n.t || 'Nuova nota'), h('div', { class: 'group', style: 'margin-top:14px' },
-    item(n.p ? 'keep-fill' : 'keep', n.p ? 'Non fissare più' : 'Fissa in alto', null, () => set({ p: !n.p })),
-    n.p && !here && within('all').filter(x => x.p).length > 1 && item('swap_vert', 'Riordina le fissate', null, () => orderSheet('Ordina le note fissate', within('all').filter(x => x.p).sort((a, b) => (a.po ?? -1) - (b.po ?? -1) || dateOf(b) - dateOf(a)).map(x => [x.id, x.t || 'Nuova nota', svg('keep')]), 'po')),
-    n.lock ? item('lock_open', 'Rimuovi il blocco', null, () => closeThen(() => unlockForever(id))) : item('lock', 'Blocca', 'Cifra la nota con una password', () => closeThen(() => lockNote(id))),
-    item('drive_file_move', 'Sposta in una cartella', nameOf(homeOf(n)), () => moveSheet(id, f => set({ f }))),
-    item(effR(n) ? 'notifications-fill' : 'notifications', 'Promemoria', effR(n) ? whenR(effR(n)) + repL(n) : null, () => remindSheet(id)),
-    item('grid_4x4', 'Sfondo', (BGS.find(b => b[0] === n.bg) || BGS[0])[1], () => paperSheet(id)),
-    here && !cur.shut && heads().length > 1 && item('toc', 'Indice', 'Salta da un titolo all’altro', tocSheet),
-    APK?.actions && !n.lock && !n.isNew && item(pinned().includes(id) ? 'close' : 'call_received', pinned().includes(id) ? 'Togli dalla barra notifiche' : 'Tieni nella barra notifiche', null, () => closeThen(async () => { if (here) await commit(); const on = pinned().includes(id); if (!on) APK.askNotify(); keep('inbarra', on ? pinned().filter(x => x !== id) : [...pinned(), id].slice(-5)); native(); snack(on ? 'Tolta dalla barra notifiche' : 'La trovi nella barra notifiche'); })),
-    here && !cur.shut && item('find_in_page', 'Trova nella nota', null, () => closeThen(() => findBar())),
-    (!n.lock || (here && !cur.shut)) && item('share', 'Condividi una copia', null, () => share(here ? cur.h : n.h)),
-    S.notes.get('v-' + id)?.list?.length > 0 && (!n.lock || (here && !cur.shut)) && item('history', 'Cronologia', 'Torna a una versione precedente', () => historySheet(id)),
-    (!n.lock || (here && !cur.shut)) && item('picture_as_pdf', 'Esporta in PDF', null, () => closeThen(() => toPdf(n.t, here ? cur.h : n.h))),
-    !here && item('check_circle-fill', 'Seleziona più note', null, () => closeThen(() => startSel(id))),
-    item('delete', 'Elimina', null, () => closeThen(() => trash(id)), 'danger')),
+  const open = !n.lock || (here && !cur.shut), q = (ic, l, f, c = '') => h('button', { class: c, onclick: f }, svg(ic), l), G = (...k) => { const a = k.filter(Boolean); return a.length ? h('div', { class: 'group', style: 'margin-top:12px' }, a) : null; };
+  sheet(h('h2', {}, n.t || 'Nuova nota'), h('div', { class: 'quick' }, q(n.p ? 'keep-fill' : 'keep', n.p ? 'Togli' : 'Fissa', () => set({ p: !n.p })), q('drive_file_move', 'Sposta', () => moveSheet(id, f => set({ f }))), open && q('share', 'Condividi', () => share(here ? cur.h : n.h)), q('delete', 'Elimina', () => closeThen(() => trash(id)), 'danger')),
+    G(here && !cur.shut && item('find_in_page', 'Trova nella nota', null, () => closeThen(() => findBar())), here && !cur.shut && heads().length > 1 && item('toc', 'Indice', null, tocSheet)),
+    G(item(effR(n) ? 'notifications-fill' : 'notifications', 'Promemoria', effR(n) ? whenR(effR(n)) + repL(n) : null, () => remindSheet(id)), n.lock ? item('lock_open', 'Rimuovi il blocco', null, () => closeThen(() => unlockForever(id))) : item('lock', 'Blocca con password', null, () => closeThen(() => lockNote(id))), APK?.actions && !n.lock && !n.isNew && item(pinned().includes(id) ? 'close' : 'call_received', pinned().includes(id) ? 'Togli dalla barra notifiche' : 'Tieni nella barra notifiche', null, () => closeThen(async () => { if (here) await commit(); const on = pinned().includes(id); if (!on) APK.askNotify(); keep('inbarra', on ? pinned().filter(x => x !== id) : [...pinned(), id].slice(-5)); native(); }))),
+    G(n.p && !here && within('all').filter(x => x.p).length > 1 && item('swap_vert', 'Riordina le fissate', null, () => orderSheet('Ordina le note fissate', within('all').filter(x => x.p).sort((a, b) => (a.po ?? -1) - (b.po ?? -1) || dateOf(b) - dateOf(a)).map(x => [x.id, x.t || 'Nuova nota', svg('keep')]), 'po')), item('grid_4x4', 'Sfondo', (BGS.find(b => b[0] === n.bg) || BGS[0])[1], () => paperSheet(id)), S.notes.get('v-' + id)?.list?.length > 0 && open && item('history', 'Cronologia', null, () => historySheet(id)), open && item('picture_as_pdf', 'Esporta in PDF', null, () => closeThen(() => toPdf(n.t, here ? cur.h : n.h))), !here && item('check_circle-fill', 'Seleziona più note', null, () => closeThen(() => startSel(id)))),
     here && h('p', {}, `Creata ${dt(n.cr, { day: 'numeric', month: 'long', year: 'numeric' })}, ${text(cur.h).split(/\s+/).filter(Boolean).length} parole`));
 }
 function moveSheet(id, pick) {
@@ -858,7 +849,8 @@ $('fnext').onclick = () => find(1); $('fclose').onclick = () => { $('find').hidd
 /* ---------- Fogli ---------- */
 let sheetOpen = false;
 function sheet(...kids) {
-  $('sheet').replaceChildren(...kids.flat().filter(Boolean));
+  kids = kids.flat().filter(Boolean); if (!popAt && kids[0]?.nodeName === 'H2') kids[0] = h('div', { class: 'shead' }, kids[0], btn('close', 'Chiudi', back)); // ogni finestra ha la sua X
+  $('sheet').replaceChildren(...kids);
   if (!sheetOpen) { sheetOpen = true; $('sheetwrap').hidden = false; openLayer(() => { sheetOpen = false; $('sheetwrap').hidden = true; $('sheet').replaceChildren(); }); }
   $('sheetwrap').classList.remove('wide', 'max'); placePop(); $('sheet').scrollTop = 0; $('sheet').focus({ preventScroll: true });
 }
@@ -1323,13 +1315,14 @@ function deskState() {
   const l = up('ul,ol'), k = !l ? '' : l.nodeName === 'OL' ? 'ol' : l.className || 'ul', e = up('h1,h2,h3,pre,blockquote'), t = e ? e.nodeName.toLowerCase() : 'div'; $('dstyle').dataset.t = t; $('dstyle').firstChild.textContent = [...TX, ['blockquote', 'Citazione']].find(x => x[0] === t)?.[1] || 'Corpo';
   for (const b of DT) { const c = b.dataset.k; let v = c === k; if (!v && ed.contains(getSelection().anchorNode) && FM.some(f => f[0] === c)) try { v = document.queryCommandState(c); } catch { } b.setAttribute('aria-pressed', String(v)); } $('ddue').hidden = k !== 'check';
 }
+$('focusBtn').onclick = () => document.body.classList.toggle('focus');
 $('sideBtn').onclick = $('sideBtn2').onclick = () => { prefs.side = document.body.classList.contains('noside'); keep('prefs', prefs); setDesk(); };
 $('swho').onclick = () => { const e = S.status.error; e === 'login' || e === 'scope' || (!S.status.user && !PREVIEW) ? signin() : $('accBtn').click(); }; $('dnew').onclick = () => newNote(); press($('dnew'), () => tplSheet());
 $('dsort').onclick = e => popup(under(e.currentTarget), () => { const o = (k, v, l) => h('button', { class: 'item', 'aria-checked': String(prefs[k] === v), onclick: () => closeThen(() => { prefs[k] = v; theme(); setDesk(); if (k === 'view') { if (v === 'gallery') closeEditor(); render(); auto(); } else render(); }) }, prefs[k] === v ? svg('check') : h('i', { class: 'gap' }), h('span', {}, l)); sheet(h('div', { class: 'group' }, o('view', 'list', 'Elenco'), o('view', 'gallery', 'Griglia')), h('h3', {}, 'Ordina per'), h('div', { class: 'group' }, o('sort', 'u', 'Data di modifica'), o('sort', 'cr', 'Data di creazione'), o('sort', 't', 'Titolo'))); });
 for (const [id, k, lo, hi] of [['rz1', 'w1', 190, 360], ['rz2', 'w2', 240, 520]]) $(id).addEventListener('pointerdown', e => { const x = e.clientX, w = prefs[k] || (k === 'w1' ? 236 : 304), E = $(id); E.setPointerCapture(e.pointerId); E.onpointermove = v => { prefs[k] = Math.round(Math.max(lo, Math.min(hi, w + v.clientX - x))); root.style.setProperty('--' + k, prefs[k] + 'px'); }; E.onpointerup = E.onpointercancel = () => { E.onpointermove = null; keep('prefs', prefs); tableUi(); }; });
 // Impostazioni a schede
 const CAT = { 'Ordina le note per': 'gen', Vista: 'gen', 'Raggruppa per data': 'gen', 'Dimensione del testo nelle note': 'gen', 'Voci completate in fondo alla lista': 'gen', Tema: 'asp', Colore: 'asp', 'Colore delle icone': 'asp', 'Salva le registrazioni': 'dat', Backup: 'dat' };
-const KEYS = [['Nuova nota', 'Alt+N'], ['Cerca tra le note', 'Ctrl+K'], ['Trova nella nota', 'Ctrl+F'], ['Mostra o nascondi le cartelle', 'Ctrl+\\'], ['Nota precedente o successiva', '↑  ↓'], ['Scrivi nella nota scelta', 'Invio'], ['Elimina la nota scelta', 'Canc'], ['Titolo, intestazione, sottointestazione, corpo', 'Ctrl+Alt+1…4'], ['Lista da spuntare', 'Ctrl+Maiusc+L'], ['Grassetto, corsivo, sottolineato', 'Ctrl+B  I  U'], ['Seleziona più note', 'Ctrl o Maiusc + clic']];
+const KEYS = [['Nuova nota', 'Alt+N'], ['Cerca tra le note', 'Ctrl+K'], ['Trova nella nota', 'Ctrl+F'], ['Mostra o nascondi le cartelle', 'Ctrl+\\'], ['Concentrazione: solo la nota', 'Ctrl+.'], ['Nota precedente o successiva', '↑  ↓'], ['Scrivi nella nota scelta', 'Invio'], ['Elimina la nota scelta', 'Canc'], ['Titolo, intestazione, sottointestazione, corpo', 'Ctrl+Alt+1…4'], ['Lista da spuntare', 'Ctrl+Maiusc+L'], ['Grassetto, corsivo, sottolineato', 'Ctrl+B  I  U'], ['Seleziona più note', 'Ctrl o Maiusc + clic']];
 function deskSettings(kids) {
   const P = { gen: [], asp: [], dat: [], tas: [h('div', { class: 'keys' }, KEYS.map(([a, k]) => h('div', {}, h('span', {}, a), h('kbd', {}, k))))], inf: [] }; let at = 'gen', line = null;
   for (const e of kids.flat().filter(Boolean)) { if (e.nodeName === 'H2') continue; if (e.nodeName === 'H3') { at = CAT[e.textContent] || at; P[at].push(line = h('div', { class: 'srow' }, e)); } else if (e.hasAttribute('data-inf')) P.inf.push(e); else if (line && e.classList.contains('seg') || (line && e.classList.contains('sw'))) line.append(e); else P[at].push(e); }
@@ -1338,6 +1331,8 @@ function deskSettings(kids) {
 }
 addEventListener('keydown', e => {
   if (!desk() || sheetOpen || !$('welcome').hidden || !$('menuwrap').hidden) return; const c = e.ctrlKey || e.metaKey, inEd = document.activeElement === ed;
+  if (c && e.key === '.') { e.preventDefault(); return $('focusBtn').click(); }
+  if (e.key === 'Escape' && document.body.classList.contains('focus')) return document.body.classList.remove('focus');
   if (c && e.key === '\\') { e.preventDefault(); return $('sideBtn').click(); }
   if (c && e.altKey && inEd && /^Digit[1-4]$/.test(e.code)) { e.preventDefault(); block(['h1', 'h2', 'h3', 'div'][e.code[5] - 1]); return state(); }
   if (/^(INPUT|TEXTAREA)$/.test(document.activeElement?.nodeName) ? !(document.activeElement === $('q') && (e.key === 'ArrowDown' || e.key === 'Enter')) : inEd) return;
@@ -1464,7 +1459,7 @@ S.onChange((ids, remote) => {
   if (ids && cur && ids.some(i => ['i', 'a'].includes(S.notes.get(i)?.k))) hydrate(ed);
   render(); native(); if (!ids && ready0) auto();
 });
-$('blank').querySelector('.none>div').replaceWith(art('note'));
+$('blank').querySelector('.none>div').replaceWith(art('note')); $('blank').querySelector('.none').append(h('div', { class: 'start' }, h('button', { class: 'btn fill', onclick: () => newNote() }, 'Nuova nota'), h('div', {}, h('kbd', {}, 'Alt+N'), 'nuova nota', h('kbd', {}, 'Ctrl+K'), 'cerca')));
 theme(); setDesk(); statusUi(); sysColor(firstRun);
 if (!PREVIEW && history.state?.n) history.replaceState(null, '');
 try { await S.init(); } catch (e) { console.error(e); snack('Questo browser non permette di salvare le note (navigazione privata?)'); }
