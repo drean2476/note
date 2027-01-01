@@ -6,7 +6,7 @@ import * as I from './importa.js';
 import { clean, clear, text, title, tagsOf, calc, seal, unseal } from './text.js';
 
 // Versione del sito; nell'app Android si legge dall'APK installato
-const APP = { v: '4.5', b: 24 };
+const APP = { v: '5.0', b: 25 };
 const PREVIEW = !!self.PREVIEW, APK = window.Android || null;   // APK: ponte con l'app Android
 const $ = id => document.getElementById(id);
 const svg = n => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 -960 960 960'); s.setAttribute('class', 'i'); s.setAttribute('aria-hidden', 'true'); const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', icons[n]); s.append(p); return s; };
@@ -27,8 +27,9 @@ const SEEDS = { viola: '#7b4dff', blu: '#0a6cff', verde: '#2e9e4f', corallo: '#f
 const read = (k, d) => { try { return JSON.parse(localStorage[k]) ?? d; } catch { return d; } };
 const keep = (k, v) => { try { localStorage[k] = JSON.stringify(v); } catch { } };
 let firstRun = false; try { firstRun = !localStorage.prefs; } catch { }
-const prefs = { theme: 'auto', seed: 'viola', view: 'list', sort: 'u', group: true, size: 'm', sink: true, ...read('prefs', {}) };
+const prefs = { theme: 'auto', seed: 'blu', view: 'list', sort: 'u', group: true, size: 'm', sink: true, ...read('prefs', {}) };
 if (prefs.view === 'grid') prefs.view = 'gallery';
+if (!read('stile5', 0)) { if (prefs.seed === 'viola') prefs.seed = 'blu'; keep('stile5', 1); } // dalla 5.0 il colore di partenza è il blu; chi ne ha scelto un altro lo conserva
 const DAY = 864e5;
 const ICO = { rosso: '#ff453a', arancio: '#ff8a1f', giallo: '#e8a800', verde: '#2fb457', acqua: '#12a8b8', blu: '#2f86ff', viola: '#9a5cff', rosa: '#ff4f8b', grigio: '#8e8e93' };
 const spot = c => h('i', { class: 'spot', style: ICO[c] ? 'background:' + ICO[c] : null });
@@ -460,7 +461,7 @@ $('edMore').onclick = e => cur && popup(under(e.currentTarget), () => noteMenu(c
 $('relock').onclick = lockAll;
 $('unlockBtn').onclick = () => { const n = cur; if (!n.lock) return openFolder(() => { if (cur?.id === n.id) show(S.notes.get(n.id)); }); withOpen(n, o => { if (cur?.id === n.id) show(S.notes.get(n.id), o); }); };
 // Il pulsante si allarga fino a diventare la nota
-function fabOpen(F) { if (canMove()) growFrom(F, bgOf($('fab')), 460); }
+function fabOpen(F) { if (canMove()) growFrom(F, bgOf($('editor')), 460); }
 async function newNote(html) {
   if (lkOf(real(where)) && !pws.length) return openFolder(() => newNote(html));
   const F = $('fab').getBoundingClientRect(); still();
@@ -971,14 +972,15 @@ function drawMenu() {
 $('accBtn').onclick = () => { $('menuwrap').hidden = false; drawMenu(); $('menu').focus({ preventScroll: true }); openLayer(() => { $('menuwrap').hidden = true; $('accBtn').focus({ preventScroll: true }); }); };
 $('menuwrap').addEventListener('click', e => e.target === $('menuwrap') && back());
 const seg = (opts, val, f) => h('div', { class: 'seg' }, opts.map(([v, l]) => h('button', { 'aria-pressed': String(v === val), onclick: () => f(v) }, l)));
+const toggle = (l, on, f) => h('button', { class: 'tgl', role: 'switch', 'aria-checked': String(!!on), 'aria-label': l, onclick: () => f(!on) }, h('i'));
 function settings() {
   const y = $('sheet').scrollTop;
-  (desk() ? (...k) => deskSettings(k) : sheet)(h('h2', {}, 'Impostazioni'), 
+  (desk() ? (...k) => deskSettings(k) : phoneSettings)(h('h2', {}, 'Impostazioni'), 
     h('h3', { id: desk() ? null : 'setline' }, 'Vista'), seg([['list', 'Lista'], ['gallery', 'Griglia']], prefs.view, v => { prefs.view = v; theme(); setDesk(); if (grid()) closeEditor(); render(); settings(); }),
     h('h3', {}, 'Ordina le note per'), seg([['u', 'Modifica'], ['cr', 'Creazione'], ['t', 'Titolo']], prefs.sort, v => { prefs.sort = v; theme(); render(); settings(); }),
-    h('h3', {}, 'Raggruppa per data'), seg([[true, 'Attivo'], [false, 'Non attivo']], prefs.group, v => { prefs.group = v; theme(); render(); settings(); }),
+    h('h3', {}, 'Raggruppa per data'), toggle('Raggruppa per data', prefs.group, v => { prefs.group = v; theme(); render(); settings(); }),
     h('h3', {}, 'Dimensione del testo nelle note'), seg([['s', 'Piccola'], ['m', 'Media'], ['l', 'Grande']], prefs.size, v => { prefs.size = v; theme(); settings(); }),
-    h('h3', {}, 'Voci completate in fondo alla lista'), seg([[true, 'Sì'], [false, 'No']], prefs.sink, v => { prefs.sink = v; theme(); settings(); }),
+    h('h3', {}, 'Voci completate in fondo alla lista'), toggle('Voci completate in fondo alla lista', prefs.sink, v => { prefs.sink = v; theme(); settings(); }),
     h('h3', {}, 'Salva le registrazioni'), seg([['drive', 'Anche su Drive'], ['loc', 'Solo qui']], prefs.audio === 'loc' ? 'loc' : 'drive', v => { prefs.audio = v; theme(); settings(); }),
     APK?.lockState && APK.lockState() !== 'no' && h('div', { class: 'group', style: 'margin-top:22px' }, item(APK.lockState() === 'on' ? 'lock-fill' : 'lock_open', 'Blocca l’app', APK.lockState() === 'on' ? 'Attivo: tocca per disattivarlo' : 'Si apre solo con impronta o PIN del telefono', () => APK.lockSet(APK.lockState() !== 'on'))),
     APK?.bioState?.() === 'saved' && h('div', { class: 'group', style: 'margin-top:22px' }, item('fingerprint', 'Sblocco con impronta attivo', 'Tocca per disattivarlo', () => { APK.bioClear(); settings(); })),
@@ -1324,7 +1326,7 @@ function backlinks() {
 const mmss = ms => { const s = Math.max(0, Math.round(ms / 1000)), p = x => String(x).padStart(2, '0'); return (s >= 3600 ? Math.floor(s / 3600) + ':' + p(Math.floor(s / 60) % 60) : Math.floor(s / 60)) + ':' + p(s % 60); };
 const audio = id => { const r = S.notes.get(id); return r?.k === 'a' && !r.del ? r : null; };
 function recArt(id) { // la scheda nella nota è un'immagine: si sposta e si cancella come le altre
-  const r = audio(id), c = getComputedStyle(root), v = k => c.getPropertyValue(k).trim() || '#888', e = s => clear(String(s)), bars = Array.from({ length: 22 }, (_, i) => { const k = 5 + (((i * 7 + 3) * 13) % 17); return `<rect x="${192 + i * 5}" y="${34 - k / 2}" width="2.6" height="${k}" rx="1.3"/>`; }).join('');
+  const r = audio(id), c = getComputedStyle(document.body), v = k => c.getPropertyValue(k).trim() || '#888', e = s => clear(String(s)), bars = Array.from({ length: 22 }, (_, i) => { const k = 5 + (((i * 7 + 3) * 13) % 17); return `<rect x="${192 + i * 5}" y="${34 - k / 2}" width="2.6" height="${k}" rx="1.3"/>`; }).join('');
   return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="320" height="68" viewBox="0 0 320 68"><rect width="320" height="68" rx="20" fill="${v('--surface-container-high')}"/><circle cx="34" cy="34" r="20" fill="${v('--primary')}"/><path d="M29 25.5v17l14-8.5z" fill="${v('--on-primary')}"/><g font-family="Roboto,system-ui,sans-serif" fill="${v('--on-surface')}"><text x="66" y="31" font-size="15" font-weight="600">${e(r ? r.name.length > 15 ? r.name.slice(0, 14) + '…' : r.name : 'Non disponibile')}</text><text x="66" y="50" font-size="13" opacity=".7">${r ? mmss(r.dur) : ''}</text></g><g fill="${v('--primary')}" opacity=".55">${bars}</g></svg>`);
 }
 new MutationObserver(() => R && placeRec()).observe(document.body, { attributeFilter: ['class'] });
@@ -1522,9 +1524,19 @@ for (const [id, k, lo, hi] of [['rz1', 'w1', 190, 360], ['rz2', 'w2', 240, 520]]
 // Impostazioni a schede
 const CAT = { 'Ordina le note per': 'gen', Vista: 'gen', 'Raggruppa per data': 'gen', 'Dimensione del testo nelle note': 'gen', 'Voci completate in fondo alla lista': 'gen', Tema: 'asp', Colore: 'asp', 'Colore delle icone': 'asp', 'Salva le registrazioni': 'dat', Backup: 'dat' };
 const KEYS = [['Nuova nota o promemoria', 'Alt+N'], ['Cerca tra le note', 'Ctrl+K'], ['Trova nella nota', 'Ctrl+F'], ['Mostra o nascondi le cartelle', 'Ctrl+\\'], ['Concentrazione: solo la nota', 'Ctrl+.'], ['Nota precedente o successiva', '↑  ↓'], ['Scrivi nella nota scelta', 'Invio'], ['Elimina la nota scelta', 'Canc'], ['Titolo, intestazione, sottointestazione, corpo', 'Ctrl+Alt+1…4'], ['Lista da spuntare', 'Ctrl+Maiusc+L'], ['Grassetto, corsivo, sottolineato', 'Ctrl+B  I  U'], ['Seleziona più note', 'Ctrl o Maiusc + clic']];
+// Sul telefono: una scheda arrotondata per ogni gruppo di voci
+function phoneSettings(...kids) {
+  const L = { gen: 'Generale', asp: 'Aspetto', dat: 'Dati e backup' }, out = []; let at = '', box = null, line = null;
+  for (const e of kids.flat().filter(Boolean)) {
+    if (e.nodeName === 'H2') { out.push(e); continue; } if (e.hasAttribute('data-inf')) { out.push(e); continue; }
+    if (e.nodeName === 'H3') { const k = CAT[e.textContent] || at || 'gen'; if (k !== at) { at = k; out.push(h('h4', {}, L[k]), box = h('div', { class: 'ucard' })); } if (e.textContent === 'Backup') { line = null; e.remove(); continue; } box.append(line = h('div', { class: 'urow' }, e)); }
+    else if (line && /\b(seg|sw|tgl)\b/.test(e.className)) { line.append(e); line.classList.toggle('in', e.classList.contains('tgl')); } else { line = null; e.removeAttribute('style'); (box || out).append ? box.append(e) : out.push(e); }
+  }
+  sheet(...out);
+}
 function deskSettings(kids) {
   const P = { gen: [], asp: [], dat: [], tas: [h('div', { class: 'keys' }, KEYS.map(([a, k]) => h('div', {}, h('span', {}, a), h('kbd', {}, k))))], inf: [] }; let at = 'gen', line = null;
-  for (const e of kids.flat().filter(Boolean)) { if (e.nodeName === 'H2') continue; if (e.nodeName === 'H3') { at = CAT[e.textContent] || at; P[at].push(line = h('div', { class: 'srow' }, e)); } else if (e.hasAttribute('data-inf')) P.inf.push(e); else if (line && e.classList.contains('seg') || (line && e.classList.contains('sw'))) line.append(e); else P[at].push(e); }
+  for (const e of kids.flat().filter(Boolean)) { if (e.nodeName === 'H2') continue; if (e.nodeName === 'H3') { at = CAT[e.textContent] || at; P[at].push(line = h('div', { class: 'srow' }, e)); } else if (e.hasAttribute('data-inf')) P.inf.push(e); else if (line && /\b(seg|sw|tgl)\b/.test(e.className)) line.append(e); else P[at].push(e); }
   const T = [['gen', 'settings', 'Generale'], ['asp', 'palette', 'Aspetto'], ['dat', 'cloud_done', 'Dati e backup'], ['tas', 'keyboard', 'Tastiera'], ['inf', 'info', 'Informazioni']], box = h('div', { class: 'spage' }), nav = h('nav', {}, h('h2', {}, 'Impostazioni'), T.map(([k, i, l]) => h('button', { 'aria-current': k === setTab ? 'page' : null, onclick: () => { setTab = k; settings(); } }, svg(i), l)));
   box.append(h('div', { class: 'shead' }, h('h2', { id: 'setline' }, T.find(x => x[0] === setTab)[2]), btn('close', 'Chiudi', back)), ...P[setTab]); sheet(h('div', { class: 'prefs' }, nav, box));
 }
