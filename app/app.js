@@ -6,7 +6,7 @@ import * as I from './importa.js';
 import { clean, clear, text, title, tagsOf, calc, seal, unseal } from './text.js';
 
 // Versione del sito; nell'app Android si legge dall'APK installato
-const APP = { v: '4.4', b: 23 };
+const APP = { v: '4.5', b: 24 };
 const PREVIEW = !!self.PREVIEW, APK = window.Android || null;   // APK: ponte con l'app Android
 const $ = id => document.getElementById(id);
 const svg = n => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 -960 960 960'); s.setAttribute('class', 'i'); s.setAttribute('aria-hidden', 'true'); const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', icons[n]); s.append(p); return s; };
@@ -85,30 +85,31 @@ function within(w) {
   const L = live().filter(n => !shutLk(n));
   if (w === 'x') return L.filter(n => n.s === 'x');
   const A = L.filter(n => n.s !== 'x');
-  if (w === 'all') return A; if (w === 'oggi') return [];
+  if (w === 'all') return A; if (isR(w)) return [];
   if (w[0] === '#') return A.filter(n => info(n).tags.includes(w));
   const q = S.notes.get(w)?.q;
   if (q) return A.filter(n => { const i = info(n), t = [...q.tags.map(x => i.tags.includes(x)), ...(q.has || []).map(k => k === 'lock' ? !!n.lock : k === 'pin' ? !!n.p : i[k])]; return t.length && (q.any ? t.some(Boolean) : t.every(Boolean)); });
   const ids = inside(w); return A.filter(n => ids.includes(homeOf(n)));
 }
-const nameOf = w => w === 'all' ? 'Note' : w === 'oggi' ? 'Oggi' : w === 'x' ? 'Cestino' : w === '' ? 'Nessuna cartella' : w[0] === '#' ? w : S.notes.get(w)?.name || 'Note';
-const real = w => w && w !== 'all' && w !== 'oggi' && w !== 'x' && w[0] !== '#' && !S.notes.get(w)?.q ? w : '';
+const nameOf = w => w === 'all' ? 'Note' : isR(w) ? RV.find(v => v[0] === w)[2] : w === 'x' ? 'Cestino' : w === '' ? 'Nessuna cartella' : w[0] === '#' ? w : S.notes.get(w)?.name || 'Note';
+const real = w => w && w !== 'all' && !isR(w) && w !== 'x' && w[0] !== '#' && !S.notes.get(w)?.q ? w : '';
 
 /* ---------- Cartelle ---------- */
 const chain0 = id => { const o = []; for (let f = S.notes.get(id); f?.k === 'f' && !o.includes(f.id); f = S.notes.get(f.pa)) o.push(f.id); return o; };
 function drawFolders() {
+  if (isR(where)) { const n = agenda(), c = { oggi: n.late.length + n.today.length, 'r-prog': n.all.length, 'r-tutti': n.all.length + tasks().filter(t => !t.dn && !t.r).length }; $('folders').replaceChildren(...RV.map(([w, , t]) => h('button', { 'aria-pressed': String(where === w), onclick: () => go(w) }, t, c[w] ? h('em', {}, String(c[w])) : ''))); return; }
   const fs = folders(), path = chain0(where), kids = pa => fs.filter(f => !f.q && (pa ? f.pa === pa : !f.pa || !S.notes.has(f.pa) || S.notes.get(f.pa).del));
   const chip = (w, i, t, sub) => { const f = S.notes.get(w), e = h('button', { class: sub ? 'sub' : '', 'aria-pressed': String(where === w) }, f && sign(f), t, f?.lk && svg(pws.length ? 'lock_open' : 'lock-fill')); if (f) press(e, () => folderMenu(f)); e.addEventListener('click', () => go(w)); return e; };
   // Le sottocartelle compaiono accanto alla cartella quando la si apre
   const tree = (pa, d) => kids(pa).flatMap(f => [chip(f.id, 'folder', f.name, d), ...(path.includes(f.id) ? tree(f.id, d + 1) : [])]);
   const trashChip = () => { const e = chip('x', 'delete', 'Cestino'); e.classList.add('bin'); return e; };
   const box = $('folders'), x = box.scrollLeft;
-  box.replaceChildren(chip('all', '', 'Tutte'), chip('oggi', '', 'Oggi'), ...tree('', 0), trashChip(), ...fs.filter(f => f.q).map(f => chip(f.id, 'folder_special', f.name)), ...allTags().map(t => chip(t, '', t)),
+  box.replaceChildren(chip('all', '', 'Tutte'), ...tree('', 0), trashChip(), ...fs.filter(f => f.q).map(f => chip(f.id, 'folder_special', f.name)), ...allTags().map(t => chip(t, '', t)),
     h('button', { class: 'plus', 'aria-label': 'Nuova cartella', onclick: newFolder }, svg('add')));
   box.scrollLeft = x;
 }
 const newFolder = () => sheet(h('h2', {}, 'Nuova cartella'), h('div', { class: 'group', style: 'margin-top:14px' }, item('create_new_folder', 'Cartella', 'Ci sposti le note che vuoi', () => folderSheet()), item('folder_special', 'Cartella smart', 'Raccoglie da sola le note con certi tag o contenuti', () => smartSheet())));
-function go(w) { where = w; if (sel) back(); $('q').value = ''; filt.clear(); finding = false; $('main').scrollTop = 0; render(); { const b = $('folders'), c = b.querySelector('[aria-pressed=true]'); if (c) b.scrollTo({ left: c.offsetLeft - b.offsetLeft - (b.clientWidth - c.offsetWidth) / 2, behavior: calm.matches ? 'auto' : 'smooth' }); } auto(); }
+function go(w) { if (isR(where) !== isR(w)) { const L = $('list'); L.classList.remove('swap'); void L.offsetWidth; L.classList.add('swap'); } lastW[isR(w) ? 'r' : 'n'] = w; where = w; if (sel) back(); $('q').value = ''; filt.clear(); finding = false; $('main').scrollTop = 0; render(); { const b = $('folders'), c = b.querySelector('[aria-pressed=true]'); if (c) b.scrollTo({ left: c.offsetLeft - b.offsetLeft - (b.clientWidth - c.offsetWidth) / 2, behavior: calm.matches ? 'auto' : 'smooth' }); } auto(); }
 const blank = (k, o) => ({ id: S.uid(), k, cr: Date.now(), ...o });
 // Modifica di una cartella: ogni scelta si applica subito, senza salvare
 const liveEdit = (f, get) => { let t; const now = () => { clearTimeout(t); const c = S.notes.get(f.id), o = get(); if (!c || c.del || !o || Object.keys(o).every(k => JSON.stringify(o[k]) === JSON.stringify(c[k]))) return; S.save({ ...c, ...structuredClone(o) }, true); }; return { now, soon: () => { clearTimeout(t); t = setTimeout(now, 350); } }; };
@@ -256,10 +257,10 @@ function swipe(e, n) {
   return w;
 }
 function render() {
-  const ws = words(), q = ws.length || filt.size ? ws.join(' ') || ' ' : '', k = prefs.sort; finding ||= !!q; finding ? drawFilters() : drawFolders(); drawSide();
-  if (where && where[0] !== '#' && !['all', 'x', 'oggi'].includes(where) && (!S.notes.has(where) || S.notes.get(where).del)) where = 'all';
+  const ws = words(), q = ws.length || filt.size ? ws.join(' ') || ' ' : '', k = prefs.sort; finding ||= !!q; finding && !isR(where) ? drawFilters() : drawFolders(); drawSide(); drawDock();
+  if (where && where[0] !== '#' && !['all', 'x'].includes(where) && !isR(where) && (!S.notes.has(where) || S.notes.get(where).del)) where = 'all';
   if (R) placeRec(); if (cur) backlinks();
-  if (where === 'oggi' && !q) { $('fab').hidden = !!sel; drawSel(); return drawToday(); }
+  if (isR(where)) { $('fab').hidden = !!sel; drawSel(); return drawTasks(ws.length ? ws.join(' ') : ''); }
   if (!q && !pws.length && lkOf(where)) { $('title').textContent = nameOf(where); $('count').textContent = ''; $('fab').hidden = true; drawSel(); return $('list').replaceChildren(h('div', { class: 'none lkd' }, h('div', {}, svg('lock-fill')), h('h2', {}, 'Cartella bloccata'), h('p', {}, 'Le note sono cifrate e nascoste.'), h('button', { class: 'btn fill', onclick: () => openFolder(auto) }, 'Sblocca'))); }
   const list = (q ? within(where === 'x' ? 'x' : 'all') : within(where)).filter(n => { if (!q) return true; const t = flat(n.t + '\n' + info(n).x); return ws.every(w => t.includes(w)) && FILT.every(([k, , , f]) => !filt.has(k) || f(n)); })
     .sort((a, b) => k === 't' ? (a.t || '').localeCompare(b.t || '', 'it') : dateOf(b) - dateOf(a));
@@ -467,9 +468,9 @@ async function newNote(html) {
   if (html) { cur.h = ''; touch(true); }
   const r = document.createRange(); r.setStart(ed.firstChild, 0); const s = getSelection(); s.removeAllRanges(); s.addRange(r); ed.focus(); fabOpen(F); moving();
 }
-$('fab').onclick = () => newNote();
+$('fab').onclick = () => create();
 const tplSheet = () => sheet(h('h2', {}, 'Nuova da modello'), h('div', { class: 'group', style: 'margin-top:14px' }, TPL.map(([i, t, , f]) => item(i, t, null, () => closeThen(() => newNote(f()))))));
-press($('fab'), tplSheet);
+press($('fab'), () => isR(where) ? taskSheet() : tplSheet());
 // Modelli: proposti finché la nota nuova è vuota
 const ul = (c, a) => `<ul class="${c}">${a.map(x => `<li>${x}</li>`).join('')}</ul>`, B0 = '<br>';
 const TPL = [
@@ -954,7 +955,7 @@ addEventListener('keydown', e => {
   if (sheetOpen || !$('welcome').hidden || !$('menuwrap').hidden) return; const k = e.key.toLowerCase(), c = e.ctrlKey || e.metaKey;
   if (c && !e.shiftKey && k === 'k') { e.preventDefault(); if (narrow() && cur) return; $('q').focus(); $('q').select(); }
   else if (c && !e.shiftKey && k === 'f' && cur && !cur.shut) { e.preventDefault(); findBar(); $('fq').focus(); }
-  else if (e.altKey && !c && e.code === 'KeyN' && !$('fab').hidden) { e.preventDefault(); newNote(); }
+  else if (e.altKey && !c && e.code === 'KeyN' && !$('fab').hidden) { e.preventDefault(); create(); }
 });
 function drawMenu() {
   const st = S.status, u = st.user, then = f => () => closeThen(f);
@@ -997,7 +998,7 @@ async function sysColor(force) { // Material You: tinta che Android ricava dallo
   const x = APK?.accent(), o = read('foto', {}); if (!x || (!force && !(prefs.seed === 'foto' && o.sys && o.hex !== x))) return;
   const { fromHex } = await import('./colori.js'); setCustom({ ...fromHex(x), hex: x, sys: true }); if (sheetOpen && $('setline')) settings();
 }
-self.nativeResume = () => { theme(); sysColor(); if (S.notes.size) { native(); autoBackup(); self.recReady(); S.sync().finally(actions); if (where === 'oggi') render(); } };
+self.nativeResume = () => { theme(); sysColor(); if (S.notes.size) { native(); autoBackup(); self.recReady(); S.sync().finally(actions); if (isR(where)) render(); } };
 async function colorSheet() {
   const { fromHue, wheel } = await import('./colori.js'), old = read('foto', {});
   const rng = (id, l, max, v, bg) => h('input', { type: 'range', id, min: 0, max, value: String(v), 'aria-label': l, style: bg ? `background:linear-gradient(90deg,${bg})` : null });
@@ -1106,7 +1107,7 @@ function importAll() {
       const d = JSON.parse(Z ? await (await Z.get('note.json').blob(3e8)).text() : await F.text()); if (!Array.isArray(d.notes) || d.v !== 2) throw 0; let k = 0;
       for (const n of d.notes) {
         if (!/^[\w-]{6,60}$/.test(n.id) || (S.notes.get(n.id) && !S.notes.get(n.id).del)) continue; // già presente: non si sovrascrive
-        const { del, ...v } = n; if (v.k && !['f', 'i', 'c', 'v', 'a'].includes(v.k)) continue;
+        const { del, ...v } = n; if (v.k && !['f', 'i', 'c', 'v', 'a', 't'].includes(v.k)) continue;
         if (!v.k) { v.h = clean(String(v.h || '')); if (!v.lock) v.t = title(v.h); k++; }
         if (v.k === 'a') v.up = 0;
         await S.save(v);
@@ -1135,10 +1136,10 @@ const effR = n => !n.r || n.s === 'x' ? 0 : n.r > Date.now() ? n.r : n.rr ? next
 function remindSheet(id) {
   const n0 = S.notes.get(id); let rep = effR(n0) ? n0.rr || '' : '', when = loc(effR(n0) || Math.ceil(Date.now() / 36e5 + .01) * 36e5);
   const put = async o => { if (cur?.id === id) { await commit(); Object.assign(cur, o); } await S.save({ ...S.notes.get(id), ...o }, true); };
-  const ok = t => { if (!(t > Date.now())) return snack('Scegli un momento futuro'); APK?.askNotify?.(); closeThen(async () => { await put({ r: t, rr: rep || null }); render(); snack('Promemoria: ' + whenR(t) + (rep ? ', ' + REP[rep] : '')); }); };
+  const ok = t => { if (!(t > Date.now())) return snack('Scegli un momento futuro'); askN(); closeThen(async () => { await put({ r: t, rr: rep || null }); render(); snack('Promemoria: ' + whenR(t) + (rep ? ', ' + REP[rep] : '')); }); };
   const draw = () => {
     const n = S.notes.get(id), on = effR(n), i = h('input', { class: 'field', type: 'datetime-local', id: 'rw', 'aria-label': 'Data e ora', value: when, onchange: e => when = e.target.value });
-    sheet(h('h2', {}, 'Promemoria'), on ? h('p', {}, 'Impostato: ' + whenR(on) + repL(n)) : !APK && h('p', {}, 'La notifica arriva sui telefoni Android con l’app installata e lo stesso account.'),
+    sheet(h('h2', {}, 'Promemoria'), on ? h('p', {}, 'Impostato: ' + whenR(on) + repL(n)) : !APK && h('p', {}, 'Sul computer l’avviso arriva mentre Note è aperta. Sul telefono arriva sempre.'),
       h('h3', {}, 'Ripeti'), seg([['', 'Mai'], ['d', 'Giorno'], ['w', 'Sett.'], ['m', 'Mese'], ['y', 'Anno']], rep, async v => { rep = v; if (on) await put({ r: on, rr: rep || null }); draw(); }),
       h('h3', {}, 'Quando'), h('div', { class: 'group' }, quick().map(([l, t]) => item('notifications', l, whenR(t), () => ok(t)))),
       h('h3', {}, 'Data e ora'), i, h('div', { class: 'acts end' }, on ? h('button', { class: 'btn text', onclick: () => closeThen(async () => { await put({ r: null, rr: null }); render(); snack('Promemoria rimosso'); }) }, 'Rimuovi') : '', h('button', { class: 'btn fill', onclick: () => ok(+new Date(i.value)) }, 'Imposta')));
@@ -1156,8 +1157,8 @@ function onDue(e) { const li = e.target.closest?.('ul.check>li[data-r]:not([data
 function dueSheet(li) {
   if (!li) return; if (cur.lock) return snack('Nelle note bloccate le scadenze non possono avvisare');
   const id = cur.id, t0 = +li.dataset.r || 0, i = h('input', { class: 'field', type: 'datetime-local', id: 'rw', 'aria-label': 'Data e ora', value: loc(t0 || Math.ceil(Date.now() / 36e5 + .01) * 36e5) });
-  const put = t => { if (t && !(t > Date.now())) return snack('Scegli un momento futuro'); if (t) APK?.askNotify?.(); closeThen(() => { if (cur?.id !== id || !li.isConnected) return snack('La nota è cambiata: riprova'); t ? li.dataset.r = t : li.removeAttribute('data-r'); dues(); touch(true); snack(t ? 'Scadenza: ' + whenR(t) : 'Scadenza rimossa'); }); };
-  sheet(h('h2', {}, 'Scadenza'), h('p', {}, t0 ? 'Impostata: ' + whenR(t0) : 'Solo per questa voce: ' + (ownText(li).slice(0, 80) || 'senza testo')), !APK && h('p', {}, 'La notifica arriva sui telefoni Android con l’app installata e lo stesso account.'),
+  const put = t => { if (t && !(t > Date.now())) return snack('Scegli un momento futuro'); if (t) askN(); closeThen(() => { if (cur?.id !== id || !li.isConnected) return snack('La nota è cambiata: riprova'); t ? li.dataset.r = t : li.removeAttribute('data-r'); dues(); touch(true); snack(t ? 'Scadenza: ' + whenR(t) : 'Scadenza rimossa'); }); };
+  sheet(h('h2', {}, 'Scadenza'), h('p', {}, t0 ? 'Impostata: ' + whenR(t0) : 'Solo per questa voce: ' + (ownText(li).slice(0, 80) || 'senza testo')), !APK && h('p', {}, 'Sul computer l’avviso arriva mentre Note è aperta. Sul telefono arriva sempre.'),
     h('div', { class: 'group', style: 'margin-top:14px' }, quick().map(([l, t]) => item('alarm', l, whenR(t), () => put(t)))), h('h3', {}, 'Data e ora'), i,
     h('div', { class: 'acts end' }, t0 ? h('button', { class: 'btn text', onclick: () => put(0) }, 'Rimuovi') : '', h('button', { class: 'btn fill', onclick: () => put(+new Date(i.value)) }, 'Imposta')));
 }
@@ -1172,16 +1173,120 @@ async function editHtml(id, f) {
 }
 function done(li) { li.setAttribute('data-d', ''); if (prefs.sink) { const l = [...li.parentElement.children].filter(x => x !== li && !x.hasAttribute('data-d')).at(-1); if (l && l.compareDocumentPosition(li) & 2) l.after(li); } }
 
+/* ---------- Promemoria ---------- */
+// Promemoria a sé stanti {k:'t'}: t titolo, tx note, r quando, rr ripetizione, rb data di partenza, fl importante, dn completato il
+const RV = [['oggi', 'today', 'Oggi'], ['r-prog', 'calendar_month', 'Programmati'], ['r-tutti', 'checklist', 'Tutti'], ['r-fatti', 'check_circle', 'Completati']], isR = w => RV.some(v => v[0] === w), lastW = { n: 'all', r: 'oggi' };
+const tasks = () => [...S.notes.values()].filter(n => n.k === 't' && !n.del), oneLine = x => (x || '').split('\n')[0].slice(0, 120);
+const askN = () => { if (APK) APK.askNotify?.(); else if (!PREVIEW && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => { }); };
+// Tutto ciò che deve avvisare dopo un certo momento: note, singole voci e promemoria
+function alarms(after) {
+  const out = [], next = (base, rep, at) => at > after ? at : rep ? nextR(base, rep, after) : 0, due = new Map();
+  for (const n of live()) if (n.s !== 'x') {
+    const hid = inLk(n), at = n.r ? next(n.r, n.rr, n.r) : 0; if (at) out.push({ id: n.id, k: n.id, t: hid ? 'Nota in una cartella bloccata' : n.t || 'Nota', at, base: n.r, rep: n.rr || '' });
+    if (!hid) for (const x of info(n).open) if (x.at > after) { const k = n.id + '/' + x.at, d = due.get(k); d ? d.t += ', ' + x.x.slice(0, 80) : due.set(k, { id: n.id, k, t: x.x.slice(0, 120), s: n.t || 'Nota', at: x.at, base: x.at, rep: '' }); }
+  }
+  for (const t of tasks()) if (!t.dn && t.r) { const at = next(t.rb || t.r, t.rr, t.r); if (at) out.push({ id: t.id, k: t.id, t: t.t, s: oneLine(t.tx), at, base: t.rb || t.r, rep: t.rr || '' }); }
+  return [...out, ...due.values()].sort((a, b) => a.at - b.at);
+}
+async function finish(id) { // completa; se si ripete passa alla prossima volta
+  const t = S.notes.get(id); if (!t || t.del) return null; const o = t.rr && t.r ? { r: nextR(t.rb || t.r, t.rr, Math.max(Date.now(), t.r)) } : { dn: Date.now() };
+  await S.save({ ...t, ...o }, true); return o;
+}
+function taskRow(t, q) {
+  const late = !t.dn && t.r && t.r < Date.now(), old = { r: t.r || null, dn: t.dn || null };
+  const undo = async () => { const v = S.notes.get(t.id); if (v && !v.del) { await S.save({ ...v, ...old }, true); render(); } };
+  const tick = h('button', { class: 'tk r' + (t.dn ? ' on' : ''), 'aria-label': (t.dn ? 'Da fare di nuovo: ' : 'Completa: ') + t.t, onclick: async e => {
+    if (t.dn) { await S.save({ ...S.notes.get(t.id), dn: null }, true); return render(); }
+    e.currentTarget.classList.add('on'); navigator.vibrate?.(8); await new Promise(k => setTimeout(k, calm.matches ? 0 : 320)); const o = await finish(t.id); render(); if (o) snack(o.r ? 'Fatto. Prossimo: ' + whenR(o.r) : 'Completato', 'Annulla', undo);
+  } }, h('i'));
+  const b = h('button', { class: 'tb' }, h('span', {}, t.fl ? svg('flag-fill') : '', ...(q ? hl(t.t, words()) : [t.t])), t.tx && h('small', { class: 'nt' }, oneLine(t.tx)), t.r && !t.dn ? h('small', { class: late ? 'late' : '' }, svg(t.rr ? 'event_repeat' : 'notifications-fill'), whenR(t.r) + (t.rr ? ', ' + REP[t.rr] : '')) : t.dn ? h('small', {}, 'Completato ' + dt(t.dn, { day: 'numeric', month: 'short' })) : null);
+  b.addEventListener('click', () => taskSheet(t.id)); b.dataset.id = t.id;
+  const e = h('div', { class: 'todo' + (t.dn ? ' fatto' : '') }, tick, b);
+  press(b, () => sheet(h('h2', {}, t.t), h('div', { class: 'group', style: 'margin-top:14px' }, item('edit', 'Modifica', null, () => closeThen(() => taskSheet(t.id))), item(t.fl ? 'flag-fill' : 'flag', t.fl ? 'Non è più importante' : 'Segna come importante', null, () => closeThen(async () => { await S.save({ ...S.notes.get(t.id), fl: t.fl ? null : 1 }, true); render(); })), item('delete', 'Elimina', null, () => closeThen(() => dropTask(t.id)), 'danger')))); return e;
+}
+async function dropTask(id) { const t = S.notes.get(id); if (!t || t.del) return; const { dirty, base, ...v } = t; await S.destroy(t); render(); snack('Promemoria eliminato', 'Annulla', async () => { await S.save({ ...v, id: S.uid(), del: undefined }, true); render(); }); }
+const dayName = at => { const d = new Date(at), a = new Date(); a.setHours(0, 0, 0, 0); const k = Math.round((new Date(d).setHours(0, 0, 0, 0) - a) / DAY); return k === 0 ? 'Oggi' : k === 1 ? 'Domani' : d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() !== a.getFullYear() ? { year: 'numeric' } : {}) }).replace(/^./, c => c.toUpperCase()); };
+function drawTasks(q) {
+  const now = Date.now(), out = [], mid = new Date(); mid.setHours(24, 0, 0, 0); const sec = (t, l) => l.length && out.push(h('h3', {}, t), h('div', { class: 'group' }, l)), T = tasks(), ws = words(), ok = x => { const t = flat(x); return ws.every(w => t.includes(w)); };
+  const rows = l => l.map(x => x.task ? taskRow(x.n, q) : todo(x)), a = agenda(), k = a.late.length + a.today.length, nm = RV.find(v => v[0] === where)[2];
+  $('title').textContent = q ? 'Risultati' : desk() ? nm : 'Promemoria'; $('count').textContent = k ? k === 1 ? '1 per oggi' : k + ' per oggi' : '';
+  const byDay = l => { const m = new Map(); for (const x of l) { const d = x.at < now ? 'Scaduti' : dayName(x.at); m.has(d) || m.set(d, []); m.get(d).push(x); } for (const [d, x] of m) sec(d, rows(x)); };
+  const free = () => T.filter(t => !t.dn && !t.r).sort((x, y) => !!y.fl - !!x.fl || (y.cr || 0) - (x.cr || 0)).map(t => taskRow(t, q));
+  if (q) { const L = T.filter(t => ok(t.t + '\n' + (t.tx || ''))); sec('Da fare', L.filter(t => !t.dn).sort((x, y) => (x.r || 9e15) - (y.r || 9e15)).map(t => taskRow(t, q))); sec('Dalle note', rows(a.all.filter(x => !x.task && ok(x.x)))); sec('Completati', L.filter(t => t.dn).slice(0, 50).map(t => taskRow(t, q))); if (!out.length) out.push(h('div', { class: 'none' }, h('h2', {}, 'Nessun risultato'))); }
+  else if (where === 'oggi') { sec('Scaduti', rows(a.late)); sec('Oggi', rows(a.today)); openLists(a, out); }
+  else if (where === 'r-prog') byDay(a.all);
+  else if (where === 'r-tutti') { sec('Senza data', free()); byDay(a.all); }
+  else { const D = T.filter(t => t.dn).sort((x, y) => y.dn - x.dn); if (D.length) out.push(h('button', { class: 'btn err', onclick: () => confirmSheet('Eliminare i completati?', 'Spariranno da tutti i dispositivi.', 'Elimina', async () => { for (const t of D) await S.destroy(t); render(); }) }, svg('delete-fill'), 'Elimina completati')); if (D.length) out.push(h('div', { class: 'group', style: 'margin-top:14px' }, D.slice(0, 200).map(t => taskRow(t)))); }
+  if (!out.length) { const o = $('list').querySelector('.art'); out.push(h('div', { class: 'none' }, o?.classList.contains('a-note') ? o : art('note'), h('h2', {}, where === 'r-fatti' ? 'Ancora nessun completato' : where === 'oggi' ? 'Niente per oggi' : 'Nessun promemoria'), where === 'r-fatti' ? 'Qui finiscono i promemoria spuntati.' : desk() ? 'Premi il pulsante in alto per aggiungerne uno.' : 'Tocca + per aggiungerne uno.')); }
+  $('list').replaceChildren(...out);
+}
+// Capisce frasi come "domani alle 18", "tra 20 minuti", "ogni lunedì alle 9", "il 12 marzo"
+const WD = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'], MO = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+function when(s, now = Date.now()) {
+  let x = ' ' + s + ' ', d = null, hh = null, mm = 0, rep = '', hit = false; const B = '(?<![\\p{L}\\d])', E = '(?![\\p{L}\\d])', at0 = new Date(now);
+  const eat = (re, f) => { const m = new RegExp(B + '(?:' + re + ')' + E, 'iu').exec(x); if (!m || f(m) === false) return false; x = x.slice(0, m.index) + ' ' + x.slice(m.index + m[0].length); return hit = true; };
+  const day = k => { d = new Date(now); d.setDate(d.getDate() + k); }, wd = n => { const k = WD.findIndex(w => w.normalize('NFD').replace(/\p{M}/gu, '') === n.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/['’]$/, '')); if (k < 0) return false; day((k - at0.getDay() + 7) % 7); d.wd = true; };
+  let rel = 0; eat('tra mezz[’\']?\\s?ora', () => { rel = 18e5; }) || eat('tra (\\d{1,3}|un|una|due|tre)[’\']?\\s?(minut[oi]|or[ae]|giorn[oi]|settiman[ae])', m => { const n = { un: 1, una: 1, due: 2, tre: 3 }[m[1].toLowerCase()] || +m[1], u = m[2][0].toLowerCase(); if (u === 'm') rel = n * 6e4; else if (u === 'o') rel = n * 36e5; else day(n * (u === 's' ? 7 : 1)); });
+  const W = 'domenica|luned[iì][’\']?|marted[iì][’\']?|mercoled[iì][’\']?|gioved[iì][’\']?|venerd[iì][’\']?|sabato';
+  eat('ogni (giorno|settimana|mese|anno)', m => { rep = { g: 'd', s: 'w', m: 'm', a: 'y' }[m[1][0].toLowerCase()]; }) || eat('ogni (' + W + ')', m => { rep = 'w'; return wd(m[1]); });
+  eat('(?:alle|all[’\']|ore|per le)\\s?(\\d{1,2})(?:[:.](\\d{2}))?(?:\\s?(?:di|del)\\s(sera|pomeriggio|mattina))?', m => { if (+m[1] > 23 || +(m[2] || 0) > 59) return false; hh = +m[1]; mm = +(m[2] || 0); if (m[3] && m[3] !== 'mattina' && hh < 12) hh += 12; }) || eat('a mezzogiorno', () => { hh = 12; }) || eat('a mezzanotte', () => { hh = 0; d = d || null; });
+  const part = p => { if (hh === null) hh = { m: 9, p: 15, s: 20 }[p[0].toLowerCase()]; else if (p[0].toLowerCase() === 's' && hh < 12 && hh > 3) hh += 12; };
+  if (!d) eat('stasera|questa sera', () => { day(0); part('s'); }) || eat('stamattina', () => { day(0); part('m'); }) || eat('dopodomani(?: (mattina|pomeriggio|sera))?', m => { day(2); if (m[1]) part(m[1]); }) || eat('domani(?: (mattina|pomeriggio|sera))?', m => { day(1); if (m[1]) part(m[1]); }) || eat('oggi(?: (pomeriggio))?', m => { day(0); if (m[1]) part('p'); })
+    || eat('(?:il |l[’\'])?(\\d{1,2})[°º]?\\s(' + MO.join('|') + ')(?:\\s(\\d{4}))?', m => { const y = +m[3] || at0.getFullYear(), k = new Date(y, MO.indexOf(m[2].toLowerCase()), +m[1]); if (k.getDate() !== +m[1]) return false; if (!m[3] && +k < new Date(now).setHours(0, 0, 0, 0)) k.setFullYear(y + 1); d = k; })
+    || eat('(?:il )?(\\d{1,2})/(\\d{1,2})(?:/(\\d{4}|\\d{2}))?', m => { const y = m[3] ? +m[3] + (m[3].length === 2 ? 2000 : 0) : at0.getFullYear(), k = new Date(y, +m[2] - 1, +m[1]); if (+m[2] > 12 || k.getDate() !== +m[1]) return false; if (!m[3] && +k < new Date(now).setHours(0, 0, 0, 0)) k.setFullYear(y + 1); d = k; })
+    || eat('(' + W + ')(?: (?:prossimo|prossima))?(?: (mattina|pomeriggio|sera))?', m => { if (wd(m[1]) === false) return false; if (m[2]) part(m[2]); });
+  if (!hit) return null; let at;
+  if (rel) at = Math.ceil((now + rel) / 6e4) * 6e4;
+  else { const noDay = !d; if (noDay) day(0); const week = d.wd; d.setHours(hh ?? 9, mm, 0, 0); at = +d; if (at <= now) { if (hh === null && !noDay && !week && d.toDateString() === at0.toDateString()) at = Math.ceil((now + 6e4) / 36e5) * 36e5; else if (noDay || week || rep) { d.setDate(d.getDate() + (week ? 7 : 1)); at = +d; } } }
+  return { at, rep, t: x.replace(/\s+/g, ' ').trim().replace(/[\s,;:–-]+$/, '').replace(/\s(?:di|a|per|il)$/i, '') };
+}
+function taskSheet(id) {
+  const t0 = id ? S.notes.get(id) : null; if (id && (!t0 || t0.del)) return snack('Il promemoria non c’è più');
+  let r = t0?.r || 0, rr = t0?.rr || '', fl = !!t0?.fl, hint = null, no = '', touched = !!r, timer;
+  const T = h('input', { class: 'field', id: 'tname', placeholder: 'Cosa devi ricordare?', 'aria-label': 'Promemoria', maxlength: 200, autocomplete: 'off', value: t0?.t || '' }), N = h('textarea', { class: 'field', rows: 2, placeholder: 'Note', 'aria-label': 'Note', maxlength: 2000 }, t0?.tx || ''), I = h('input', { class: 'field', type: 'datetime-local', id: 'twhen', 'aria-label': 'Data e ora', value: r ? loc(r) : '' });
+  const box = h('div', { class: 'thint' }), chips = h('div', { class: 'tchips' }), rep = h('div'), flag = h('button', { class: 'tflag', type: 'button' });
+  const get = () => ({ t: T.value.trim() || t0?.t, tx: N.value.trim(), r: r || null, rr: r && rr ? rr : null, rb: r ? r === t0?.r && rr === (t0?.rr || '') ? t0.rb || r : r : null, fl: fl ? 1 : null });
+  const live = () => { if (!t0) return; clearTimeout(timer); timer = setTimeout(push, 400); }, push = () => { clearTimeout(timer); timer = 0; const c = S.notes.get(id), o = get(); if (!c || c.del || !o.t || Object.keys(o).every(k => (o[k] || '') === (c[k] || ''))) return; if (o.r !== (c.r || null) && o.r > Date.now()) askN(); S.save({ ...c, ...o }, true).then(render); };
+  const draw = () => {
+    chips.replaceChildren(h('button', { type: 'button', 'aria-pressed': String(!r && !hint), onclick: () => { r = 0; if (hint) { no = T.value; hint = null; } rr = ''; touched = true; I.value = ''; draw(); live(); } }, 'Nessuna data'), ...quick().map(([l, x]) => h('button', { type: 'button', 'aria-pressed': String(Math.abs(r - x) < 6e4), onclick: () => { r = x; touched = true; I.value = loc(x); draw(); live(); } }, l)));
+    rep.replaceChildren(...(r ? [h('h3', {}, 'Ripeti'), seg([['', 'Mai'], ['d', 'Giorno'], ['w', 'Sett.'], ['m', 'Mese'], ['y', 'Anno']], rr, v => { rr = v; draw(); live(); })] : []));
+    flag.replaceChildren(svg(fl ? 'flag-fill' : 'flag')); flag.setAttribute('aria-label', 'Importante'); flag.title = 'Importante'; flag.setAttribute('aria-pressed', String(fl));
+    box.hidden = !hint; if (hint) box.replaceChildren(svg('notifications-fill'), h('span', {}, whenR(hint.at) + (hint.rep ? ', ' + REP[hint.rep] : '')), btn('close', 'Non usare questa data', () => { no = T.value; hint = null; draw(); }));
+  };
+  flag.onclick = () => { fl = !fl; draw(); live(); }; I.onchange = () => { const x = +new Date(I.value); r = x || 0; touched = true; draw(); live(); }; N.oninput = live;
+  T.oninput = () => { if (!t0) { hint = touched || T.value === no ? null : when(T.value); draw(); } live(); };
+  const save = async () => {
+    if (t0) { push(); return back(); } const o = get(); if (hint) { Object.assign(o, { t: hint.t || o.t, r: hint.at, rb: hint.at, rr: hint.rep || null }); }
+    if (!o.t) return T.focus(); if (o.r && !(o.r > Date.now())) return snack('Scegli un momento futuro'); if (o.r) askN(); closeThen(async () => { const v = blank('t', o); await S.save(v, true); if (where === 'r-fatti' || (!o.r && where !== 'r-tutti')) go('r-tutti'); else if (where === 'oggi' && new Date(o.r).toDateString() !== new Date().toDateString()) go('r-prog'); else render(); snack(o.r ? 'Ti avviso ' + whenR(o.r).replace(/^./, c => c.toLowerCase()) : 'Promemoria aggiunto'); });
+  };
+  draw(); $('snack').hidden = true; sheet(h('div', { class: 'shead' }, h('h2', {}, t0 ? 'Promemoria' : 'Nuovo promemoria'), flag, btn('close', 'Chiudi', () => { if (t0) push(); back(); })), h('form', { onsubmit: e => { e.preventDefault(); save(); } }, T, box, N, h('h3', {}, 'Quando'), chips, I, rep,
+    !APK && !PREVIEW && h('p', { class: 'tip' }, 'Sul computer l’avviso arriva mentre Note è aperta. Sul telefono arriva sempre.'),
+    h('div', { class: 'acts end' }, t0 && h('button', { class: 'btn text', type: 'button', onclick: () => closeThen(() => dropTask(id)) }, 'Elimina'), h('button', { class: 'btn fill' }, t0 ? 'Fine' : 'Aggiungi'))));
+  if (!t0) setTimeout(() => T.focus(), 60);
+}
+const create = () => isR(where) ? taskSheet() : newNote();
+// Dock: due sezioni, ognuna ricorda dove eri
+$('dockN').onclick = () => isR(where) ? go(lastW.n) : go('all'); $('dockR').onclick = () => isR(where) ? go('oggi') : go(lastW.r);
+function drawDock() { const r = isR(where), a = agenda(), k = a.late.length + a.today.length; $('dockN').setAttribute('aria-current', String(!r)); $('dockR').setAttribute('aria-current', String(r)); $('dockB').textContent = k > 99 ? '99' : k || ''; $('dockB').hidden = !k; $('dock').hidden = !!sel; document.body.classList.toggle('tabr', r); $('q').placeholder = r ? 'Cerca nei promemoria' : 'Cerca'; const f = $('fab'), n = r ? 'add' : 'edit_square'; if (f.dataset.n !== n) { f.dataset.n = n; f.replaceChildren(svg(n)); f.setAttribute('aria-label', r ? 'Nuovo promemoria' : 'Nuova nota'); } }
+// Notifiche del browser, mentre l'app è aperta
+async function webAlarms() {
+  if (APK || PREVIEW || !('Notification' in window) || Notification.permission !== 'granted') return; const now = Date.now(), last = Math.max(read('avvisi', now), now - 432e5); keep('avvisi', now);
+  const g = await navigator.serviceWorker?.getRegistration(); for (const x of alarms(last)) if (x.at <= now) { const o = { body: x.s || 'Promemoria', tag: x.k + '/' + x.at, icon: 'icon-192.png', data: { id: x.id } }; try { g ? await g.showNotification(x.t, o) : new Notification(x.t, o); } catch (e) { console.warn(e); } } else break;
+}
+if (!read('avvisi', 0)) keep('avvisi', Date.now()); setTimeout(webAlarms, 3000); setInterval(() => { if (ready0) webAlarms(); }, 20000);
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.apri) nativeIntent({ type: 'open', id: String(e.data.apri) }); });
+
 /* ---------- Oggi ---------- */
 function agenda() {
-  const now = Date.now(), d = new Date(); d.setHours(24, 0, 0, 0); const end = +d, week = end + 6 * DAY, out = { late: [], today: [], next: [], open: [] };
+  const now = Date.now(), d = new Date(); d.setHours(24, 0, 0, 0); const end = +d, out = { late: [], today: [], all: [], open: [] };
   for (const n of within('all')) {
-    const at = effR(n) || (n.r && !n.rr && n.r > now - 7 * DAY ? n.r : 0), put = x => (x.at < now ? out.late : x.at < end ? out.today : x.at < week ? out.next : []).push(x);
+    const at = effR(n) || (n.r && !n.rr && n.r > now - 7 * DAY ? n.r : 0), put = x => { out.all.push(x); (x.at < now ? out.late : x.at < end ? out.today : []).push(x); };
     if (at) put({ n, at, x: n.t || 'Nuova nota', bell: true });
     const o = info(n).open; o.filter(x => x.at).forEach(x => put({ n, ...x }));
-    const rest = o.filter(x => !x.at || x.at >= week); if (rest.length) out.open.push({ n, rest });
+    const rest = o.filter(x => !x.at); if (rest.length) out.open.push({ n, rest });
   }
-  for (const k of ['late', 'today', 'next']) out[k].sort((a, b) => a.at - b.at); out.open.sort((a, b) => mod(b.n) - mod(a.n)); return out;
+  for (const t of tasks()) if (!t.dn && t.r) { const x = { n: t, at: t.r, x: t.t, task: true }; out.all.push(x); (x.at < now ? out.late : x.at < end ? out.today : []).push(x); }
+  for (const k of ['late', 'today', 'all']) out[k].sort((a, b) => a.at - b.at); out.open.sort((a, b) => mod(b.n) - mod(a.n)); return out;
 }
 function todo(o) {
   const tick = async e => {
@@ -1195,17 +1300,12 @@ function todo(o) {
   return h('div', { class: 'todo' }, o.bell && o.n.rr ? h('i', { class: 'tk no' }, svg('notifications-fill')) : h('button', { class: 'tk' + (o.bell ? ' r' : ''), 'aria-label': 'Completa: ' + o.x, onclick: tick }, h('i')), b);
 }
 const put1 = async (id, o) => { if (cur?.id === id) { await commit(); Object.assign(cur, o); } const n = S.notes.get(id); if (n && !n.del) await S.save({ ...n, ...o }, true); };
-function drawToday() {
-  const a = agenda(), k = a.late.length + a.today.length, out = [], sec = (t, l) => l.length && out.push(h('h3', {}, t), h('div', { class: 'group' }, l));
-  $('title').textContent = 'Oggi'; $('count').textContent = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }) + (k ? `, ${k} da fare` : '');
-  sec('Scaduti', a.late.map(todo)); sec('Oggi', a.today.map(todo)); sec('Prossimi giorni', a.next.map(todo));
+function openLists(a, out) {
   if (a.open.length) out.push(h('h3', {}, 'Da spuntare')); let c = 0;
   for (const { n, rest } of a.open.slice(0, 20)) { const all = opened.has(n.id), L = all ? rest : rest.slice(0, 5), b = h('button', { class: 'tnote' }, n.t || 'Nuova nota'); b.addEventListener('click', () => openFrom(n.id, b));
     out.push(h('div', { class: 'group', style: c++ ? 'margin-top:12px' : null }, b, L.map(x => todo({ n, ...x, at: 0 })), rest.length > L.length && h('button', { class: 'item more', onclick: () => { opened.add(n.id); render(); } }, `Mostra altre ${rest.length - L.length}`))); }
-  if (!out.length) { const o = $('list').querySelector('.art'); out.push(h('div', { class: 'none' }, o?.classList.contains('a-note') ? o : art('note'), h('h2', {}, 'Niente in sospeso'), 'Qui trovi promemoria, scadenze e voci da spuntare.')); }
-  $('list').replaceChildren(...out);
 }
-const opened = new Set(); setInterval(() => { if (!document.hidden) { if (where === 'oggi' && !sel) render(); if (cur) dues(); } }, 60000);
+const opened = new Set(); setInterval(() => { if (!document.hidden) { if (isR(where) && !sel && !sheetOpen) render(); else drawDock(); if (cur) dues(); } }, 60000);
 
 /* ---------- Indice e collegamenti inversi ---------- */
 const heads = () => [...ed.children].filter((e, i) => i && /^H[1-3]$/.test(e.nodeName) && e.textContent.trim());
@@ -1329,6 +1429,7 @@ async function actions() { // "Fatto" premuto in una notifica mentre l'app era c
   for (const x of L) {
     if (x.a === 'togli') { keep('inbarra', pinned().filter(i => i !== x.id)); continue; }
     const at = (x.k || '').split('/')[1], n = S.notes.get(x.id); if (!n || n.del) continue;
+    if (n.k === 't') { if (!n.dn && (!n.rr || n.r <= Date.now())) await finish(n.id); continue; }
     if (at) await editHtml(x.id, t => { const l = [...t.querySelectorAll(`ul.check>li[data-r="${CSS.escape(at)}"]:not([data-d])`)]; if (!l.length) return false; l.forEach(done); });
     else if (n.r && !n.rr && n.r <= Date.now()) await put1(x.id, { r: null });
   }
@@ -1370,7 +1471,8 @@ function drawSide() {
   };
   const tree = (pa, d) => kids(pa).flatMap(f => { const k = kids(f.id), shut = shutF.has(f.id), ar = k.length ? h('i', { class: 'ar' + (shut ? '' : ' op'), onclick: v => { v.stopPropagation(); shut ? shutF.delete(f.id) : shutF.add(f.id); keep('chiuse', [...shutF]); drawSide(); } }, svg('keyboard_arrow_right')) : null; return [line(f.id, sign(f), f.name, count(f.id), d, ar), ...(k.length && !shut ? tree(f.id, d + 1) : [])]; });
   const head = (t, f, l) => h('div', { class: 'sh' }, h('span', {}, t), f && btn('add', l, f)), a = agenda(), smart = fs.filter(f => f.q), tags = allTags(), b = $('stree'), y = b.scrollTop;
-  b.replaceChildren(line('all', svg('notes'), 'Tutte le note', count('all')), line('oggi', svg('today'), 'Oggi', a.late.length + a.today.length), line('x', svg('delete'), 'Cestino', count('x')),
+  b.replaceChildren(line('all', svg('notes'), 'Tutte le note', count('all')), line('x', svg('delete'), 'Cestino', count('x')),
+    head('Promemoria', () => taskSheet(), 'Nuovo promemoria'), ...RV.map(([w, i, t]) => line(w, svg(i), t, w === 'oggi' ? a.late.length + a.today.length : w === 'r-prog' ? a.all.length : w === 'r-tutti' ? a.all.length + tasks().filter(t => !t.dn && !t.r).length : 0)),
     head('Cartelle', () => folderSheet(), 'Nuova cartella'), ...tree('', 0), ...(kids('').length ? [] : [h('p', {}, 'Nessuna cartella')]),
     head('Cartelle smart', () => smartSheet(), 'Nuova cartella smart'), ...smart.map(f => line(f.id, sign(f), f.name, count(f.id))),
     ...(tags.length ? [head('Tag'), h('div', { class: 'stags' }, tags.map(t => h('button', { 'aria-pressed': String(where === t), onclick: () => go(where === t ? 'all' : t) }, t)))] : [])); b.scrollTop = y;
@@ -1386,7 +1488,7 @@ async function dropOn(w, ids) {
 }
 const order = () => [...$('list').querySelectorAll('.row,.gal')].map(e => e.dataset.id);
 function peek(id) { const n = S.notes.get(id); if (!n) return; if ((n.lock || shutLk(n)) && cur?.id !== id) return commit().then(() => { if (cur) drop(); show(n); }); return edit(id); }
-function auto() { if (!desk() || grid() || where === 'oggi' || sel || finding) return; const L = order(); if (cur && (cur.isNew || L.includes(cur.id))) return; L.length ? peek(L[0]) : cur && closeEditor(); }
+function auto() { if (!desk() || grid() || isR(where) || sel || finding) return; const L = order(); if (cur && (cur.isNew || L.includes(cur.id))) return; L.length ? peek(L[0]) : cur && closeEditor(); }
 function deskRow(e, n) {
   e.draggable = true;
   e.addEventListener('dragstart', v => { dragging = sel?.has(n.id) ? [...sel] : [n.id]; v.dataTransfer.effectAllowed = 'move'; v.dataTransfer.setData('text/plain', n.t || 'Nota'); const g = h('div', { class: 'ghost' }, dragging.length > 1 ? dragging.length + ' note' : n.t || 'Nuova nota'); document.body.append(g); v.dataTransfer.setDragImage(g, 12, 18); setTimeout(() => g.remove()); });
@@ -1414,12 +1516,12 @@ function deskState() {
 }
 $('focusBtn').onclick = () => document.body.classList.toggle('focus');
 $('sideBtn').onclick = $('sideBtn2').onclick = () => { prefs.side = document.body.classList.contains('noside'); keep('prefs', prefs); setDesk(); };
-$('swho').onclick = () => { const e = S.status.error; e === 'login' || e === 'scope' || (!S.status.user && !PREVIEW) ? signin() : $('accBtn').click(); }; $('dnew').onclick = () => newNote(); press($('dnew'), () => tplSheet());
+$('swho').onclick = () => { const e = S.status.error; e === 'login' || e === 'scope' || (!S.status.user && !PREVIEW) ? signin() : $('accBtn').click(); }; $('dnew').onclick = () => create(); press($('dnew'), () => isR(where) ? taskSheet() : tplSheet());
 $('dsort').onclick = e => popup(under(e.currentTarget), () => { const o = (k, v, l) => h('button', { class: 'item', 'aria-checked': String(prefs[k] === v), onclick: () => closeThen(() => { prefs[k] = v; theme(); setDesk(); if (k === 'view') { if (v === 'gallery') closeEditor(); render(); auto(); } else render(); }) }, prefs[k] === v ? svg('check') : h('i', { class: 'gap' }), h('span', {}, l)); sheet(h('div', { class: 'group' }, o('view', 'list', 'Elenco'), o('view', 'gallery', 'Griglia')), h('h3', {}, 'Ordina per'), h('div', { class: 'group' }, o('sort', 'u', 'Data di modifica'), o('sort', 'cr', 'Data di creazione'), o('sort', 't', 'Titolo'))); });
 for (const [id, k, lo, hi] of [['rz1', 'w1', 190, 360], ['rz2', 'w2', 240, 520]]) $(id).addEventListener('pointerdown', e => { const x = e.clientX, w = prefs[k] || (k === 'w1' ? 236 : 304), E = $(id); E.setPointerCapture(e.pointerId); E.onpointermove = v => { prefs[k] = Math.round(Math.max(lo, Math.min(hi, w + v.clientX - x))); root.style.setProperty('--' + k, prefs[k] + 'px'); }; E.onpointerup = E.onpointercancel = () => { E.onpointermove = null; keep('prefs', prefs); tableUi(); }; });
 // Impostazioni a schede
 const CAT = { 'Ordina le note per': 'gen', Vista: 'gen', 'Raggruppa per data': 'gen', 'Dimensione del testo nelle note': 'gen', 'Voci completate in fondo alla lista': 'gen', Tema: 'asp', Colore: 'asp', 'Colore delle icone': 'asp', 'Salva le registrazioni': 'dat', Backup: 'dat' };
-const KEYS = [['Nuova nota', 'Alt+N'], ['Cerca tra le note', 'Ctrl+K'], ['Trova nella nota', 'Ctrl+F'], ['Mostra o nascondi le cartelle', 'Ctrl+\\'], ['Concentrazione: solo la nota', 'Ctrl+.'], ['Nota precedente o successiva', '↑  ↓'], ['Scrivi nella nota scelta', 'Invio'], ['Elimina la nota scelta', 'Canc'], ['Titolo, intestazione, sottointestazione, corpo', 'Ctrl+Alt+1…4'], ['Lista da spuntare', 'Ctrl+Maiusc+L'], ['Grassetto, corsivo, sottolineato', 'Ctrl+B  I  U'], ['Seleziona più note', 'Ctrl o Maiusc + clic']];
+const KEYS = [['Nuova nota o promemoria', 'Alt+N'], ['Cerca tra le note', 'Ctrl+K'], ['Trova nella nota', 'Ctrl+F'], ['Mostra o nascondi le cartelle', 'Ctrl+\\'], ['Concentrazione: solo la nota', 'Ctrl+.'], ['Nota precedente o successiva', '↑  ↓'], ['Scrivi nella nota scelta', 'Invio'], ['Elimina la nota scelta', 'Canc'], ['Titolo, intestazione, sottointestazione, corpo', 'Ctrl+Alt+1…4'], ['Lista da spuntare', 'Ctrl+Maiusc+L'], ['Grassetto, corsivo, sottolineato', 'Ctrl+B  I  U'], ['Seleziona più note', 'Ctrl o Maiusc + clic']];
 function deskSettings(kids) {
   const P = { gen: [], asp: [], dat: [], tas: [h('div', { class: 'keys' }, KEYS.map(([a, k]) => h('div', {}, h('span', {}, a), h('kbd', {}, k))))], inf: [] }; let at = 'gen', line = null;
   for (const e of kids.flat().filter(Boolean)) { if (e.nodeName === 'H2') continue; if (e.nodeName === 'H3') { at = CAT[e.textContent] || at; P[at].push(line = h('div', { class: 'srow' }, e)); } else if (e.hasAttribute('data-inf')) P.inf.push(e); else if (line && e.classList.contains('seg') || (line && e.classList.contains('sw'))) line.append(e); else P[at].push(e); }
@@ -1434,7 +1536,7 @@ addEventListener('keydown', e => {
   if (c && e.altKey && inEd && /^Digit[1-4]$/.test(e.code)) { e.preventDefault(); block(['h1', 'h2', 'h3', 'div'][e.code[5] - 1]); return state(); }
   if (/^(INPUT|TEXTAREA)$/.test(document.activeElement?.nodeName) ? !(document.activeElement === $('q') && (e.key === 'ArrowDown' || e.key === 'Enter')) : inEd) return;
   if (c || e.altKey) return; const L = order();
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!L.length || where === 'oggi') return; e.preventDefault(); const i = L.indexOf(cur?.id), id = L[Math.max(0, Math.min(L.length - 1, i < 0 ? 0 : i + (e.key === 'ArrowDown' ? 1 : -1)))]; if (document.activeElement === $('q')) $('q').blur(); anchor = id; Promise.resolve(peek(id)).then(() => $('list').querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' })); }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!L.length || isR(where)) return; e.preventDefault(); const i = L.indexOf(cur?.id), id = L[Math.max(0, Math.min(L.length - 1, i < 0 ? 0 : i + (e.key === 'ArrowDown' ? 1 : -1)))]; if (document.activeElement === $('q')) $('q').blur(); anchor = id; Promise.resolve(peek(id)).then(() => $('list').querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' })); }
   else if (e.key === 'Enter' && cur && !cur.shut && cur.s !== 'x' && !document.activeElement?.closest?.('button')) { e.preventDefault(); caret(ed.lastElementChild || ed); }
   else if ((e.key === 'Delete' || (e.key === 'Backspace' && c)) && cur && cur.s !== 'x') { e.preventDefault(); trash(cur.id); }
 });
@@ -1529,16 +1631,15 @@ let natT, natLast = '';
 function native() { // notifiche e widget leggono da qui: mai il testo delle note bloccate
   if (!APK?.publish) return; clearTimeout(natT);
   natT = setTimeout(() => {
-    const A0 = live().filter(n => n.s !== 'x'), L = A0.filter(n => !inLk(n)), hide = APK.lockState?.() === 'on', due = new Map();
-    for (const n of L) for (const x of info(n).open) if (x.at > Date.now()) { const k = n.id + '/' + x.at, d = due.get(k); d ? d.t += ', ' + x.x.slice(0, 80) : due.set(k, { id: n.id, k, t: x.x.slice(0, 120), s: n.t || 'Nota', at: x.at, base: x.at, rep: '' }); }
+    const A0 = live().filter(n => n.s !== 'x'), L = A0.filter(n => !inLk(n)), hide = APK.lockState?.() === 'on';
     const inb = pinned().map(i => S.notes.get(i)).filter(n => n && !n.del && !n.lock && !inLk(n) && n.s !== 'x').map(n => { const l = info(n).x.split('\n').slice(1).filter(x => x.trim()), c = l.filter(x => x[0] === '☑').length; return { id: n.id, t: n.t || 'Nota', x: l.filter(x => x[0] !== '☑').join('\n').slice(0, 900) + (c ? `\n${c === 1 ? '1 completata' : c + ' completate'}` : '') }; });
-    const o = JSON.stringify({ r: [...A0.filter(effR).map(n => ({ id: n.id, k: n.id, t: inLk(n) ? 'Nota in una cartella bloccata' : n.t || 'Nota', at: effR(n), base: n.r, rep: n.rr || '' })), ...due.values()].sort((a, b) => a.at - b.at).slice(0, 200), ids: A0.map(n => n.id).join(' '), n: inb, w: L.slice().sort((a, b) => !!b.p - !!a.p || (a.p && (a.po ?? -1) - (b.po ?? -1)) || mod(b) - mod(a)).slice(0, 5).map(n => ({ id: n.id, t: n.t || 'Nuova nota', x: hide ? '' : n.lock ? 'Bloccata' : info(n).x.split('\n').slice(1).join(' ').slice(0, 90), p: !!n.p })) });
+    const o = JSON.stringify({ r: alarms(Date.now()).slice(0, 200), ids: [...A0, ...tasks().filter(t => !t.dn)].map(n => n.id).join(' '), n: inb, w: L.slice().sort((a, b) => !!b.p - !!a.p || (a.p && (a.po ?? -1) - (b.po ?? -1)) || mod(b) - mod(a)).slice(0, 5).map(n => ({ id: n.id, t: n.t || 'Nuova nota', x: hide ? '' : n.lock ? 'Bloccata' : info(n).x.split('\n').slice(1).join(' ').slice(0, 90), p: !!n.p })) });
     if (o !== natLast) APK.publish(natLast = o);
   }, 600);
 }
 self.nativeIntent = async o => {
   while (layers.length && (sheetOpen || sel || !$('menuwrap').hidden)) { back(); await new Promise(k => setTimeout(k, 120)); }
-  if (o.type === 'open') { const n = S.notes.get(o.id); return n && !n.del && n.s !== 'x' ? edit(o.id) : snack('La nota non c’è più'); }
+  if (o.type === 'open') { const n = S.notes.get(o.id); if (n?.k === 't') { if (document.body.classList.contains('open') && narrow()) { back(); await new Promise(k => setTimeout(k, 500)); } if (!isR(where)) go('oggi'); return taskSheet(n.id); } return n && !n.del && n.s !== 'x' ? edit(o.id) : snack('La nota non c’è più'); }
   if (o.type === 'new') return newNote();
   const link = x => clear(x).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}">${u}</a>`), ls = (o.text || '').split('\n').map(x => x.trim());
   const first = o.title || (ls.length > 1 || (ls[0] || '').length <= 80 && !/^https?:/.test(ls[0]) ? ls.shift() : '') || (o.files ? 'Foto condivise' : 'Da un’altra app');
@@ -1564,6 +1665,7 @@ if (self.seedNotes && !S.notes.size) await self.seedNotes(S, title);
 // Dopo 30 giorni le note eliminate spariscono davvero
 for (const n of live()) if (n.s === 'x' && Date.now() - n.dx > 30 * DAY) await wipe(n);
 ready0 = true; render(); auto();
+try { const id = new URLSearchParams(location.search).get('apri'); if (id && S.notes.get(id) && !S.notes.get(id).del) { history.replaceState(null, '', location.pathname); nativeIntent({ type: 'open', id }); } } catch { }
 try { const id = sessionStorage.riapri; sessionStorage.removeItem('riapri'); if (id && S.notes.get(id) && !S.notes.get(id).del) peek(id); } catch { }
 if (!read('benvenuto', 0) && !read('account', null)) welcome();
 if (!PREVIEW) {

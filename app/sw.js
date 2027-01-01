@@ -1,5 +1,5 @@
 // Rende l'app disponibile offline: prima la rete (max 3 s), poi la copia salvata.
-const C = 'note-v30';
+const C = 'note-v31';
 const FILES = ['./', 'app.js', 'store.js', 'text.js', 'colori.js', 'icons.js', 'config.js', 'style.css', 'themes.css', 'roboto-flex.woff2', 'google.js', 'importa.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 const BIG = /(\.woff2|\.png)$/;
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
@@ -16,3 +16,4 @@ self.addEventListener('fetch', e => {
     return Promise.race([net.catch(() => hit), new Promise(r => setTimeout(r, 3000, hit))]);
   })());
 });
+self.addEventListener('notificationclick', e => { e.notification.close(); const id = e.notification.data?.id || ''; e.waitUntil((async () => { const c = (await clients.matchAll({ type: 'window', includeUncontrolled: true }))[0]; if (c) { await c.focus().catch(() => {}); c.postMessage({ apri: id }); } else await clients.openWindow('./?apri=' + encodeURIComponent(id)); })()); });
