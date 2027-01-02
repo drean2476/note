@@ -6,7 +6,7 @@ import * as I from './importa.js';
 import { clean, clear, text, title, tagsOf, calc, seal, unseal } from './text.js';
 
 // Versione del sito; nell'app Android si legge dall'APK installato
-const APP = { v: '5.0', b: 25 };
+const APP = { v: '5.1', b: 26 };
 const PREVIEW = !!self.PREVIEW, APK = window.Android || null;   // APK: ponte con l'app Android
 const $ = id => document.getElementById(id);
 const svg = n => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 -960 960 960'); s.setAttribute('class', 'i'); s.setAttribute('aria-hidden', 'true'); const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', icons[n]); s.append(p); return s; };
@@ -1020,7 +1020,7 @@ function aboutSheet() {
     h('div', { class: 'group', style: 'margin-top:14px' }, item('content_copy', 'Copia i dettagli', 'Utili per segnalare un problema', async () => {
       const t = `Note ${i.v} (build ${i.b}), ${i.os}` + (web ? `, motore web Chrome ${web}` : '') + `, schermo ${innerWidth}×${innerHeight}`;
       try { APK ? APK.copy(t) : await navigator.clipboard.writeText(t); snack('Dettagli copiati'); } catch { snack('Copia non riuscita'); }
-    })), h('p', { class: 'lic' }, 'Icone Material Symbols e colori Material: licenza Apache 2.0. Carattere Roboto Flex: SIL Open Font License 1.1.'));
+    })), h('p', { class: 'lic' }, 'Icone Material Symbols e colori Material: licenza Apache 2.0. Carattere Google Sans Flex: SIL Open Font License 1.1.'));
 }
 function pickTheme() {
   const f = h('input', { type: 'file', accept: 'image/*' });

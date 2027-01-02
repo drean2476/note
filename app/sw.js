@@ -1,6 +1,6 @@
 // Rende l'app disponibile offline: prima la rete (max 3 s), poi la copia salvata.
-const C = 'note-v32';
-const FILES = ['./', 'app.js', 'store.js', 'text.js', 'colori.js', 'icons.js', 'config.js', 'style.css', 'themes.css', 'roboto-flex.woff2', 'google.js', 'importa.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const C = 'note-v33';
+const FILES = ['./', 'app.js', 'store.js', 'text.js', 'colori.js', 'icons.js', 'config.js', 'style.css', 'themes.css', 'google-sans.woff2', 'google-sans-ext.woff2', 'google.js', 'importa.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 const BIG = /(\.woff2|\.png)$/;
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C && x.startsWith('note-')).map(x => caches.delete(x)))).then(() => self.clients.claim())));
