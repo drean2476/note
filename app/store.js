@@ -187,7 +187,7 @@ export function sync() {
   if (running) { again = true; return running; }
   const me = session;
   return running = (async () => {
-    try { do { again = false; refresh(); await pull(me); if (me === session) await push(me); if (me === session) await pushAudio(me); } while (again && me === session); if (me === session) { synced = true; lastError = null; } }
+    try { do { again = false; refresh(); await pull(me); if (me === session) await push(me); if (me === session) await pushAudio(me); } while (again && me === session); if (me === session) { synced = true; lastError = null; try { localStorage['sinc-' + owner] = Date.now(); } catch { } } }
     catch (e) { if (me === session && e.code !== 'net') { lastError = e.code || 'errore'; console.warn('Sincronizzazione:', e.code, e.message); } }
     finally { running = null; refresh(); if (me !== session) sync(); }
   })();
@@ -197,6 +197,22 @@ export const flush = () => { if (timer) sync(); };
 addEventListener('online', sync); addEventListener('offline', refresh);
 addEventListener('visibilitychange', () => document.hidden ? flush() : lastError !== 'login' && sync());
 setInterval(() => { if (acct && !document.hidden && lastError !== 'login') sync(); }, 30000);
+
+/* ---------- Controllo ---------- */
+// Quanti elementi sono già su Drive, per tipo: [al sicuro, totale]
+export function report() {
+  const L = [...notes.values()].filter(n => !n.del), safe = n => !n.dirty && n.base > 0, of = f => { const a = L.filter(f); return [a.filter(safe).length, a.length]; }, rec = L.filter(n => n.k === 'a' && n.on);
+  return { notes: of(n => !n.k), tasks: of(n => n.k === 't'), pics: of(n => n.k === 'i'), audio: [rec.filter(n => n.up && safe(n)).length, rec.length], local: L.filter(n => n.k === 'a' && !n.on).length, wait: [...notes.values()].filter(n => n.dirty), last: +localStorage['sinc-' + owner] || 0 };
+}
+export async function verify() { // confronta ogni elemento con l'elenco appena scaricato da Drive
+  if (!navigator.onLine) throw err('net'); await running; await sync(); if (lastError) throw err(lastError); if (!acct) throw err('login');
+  const l = []; for (const n of notes.values()) { if (n.del || n.dirty) continue; if (remote.get(n.id)?.u !== n.u || (n.k === 'a' && n.up && (parts.get(n.id)?.size || 0) < n.up)) l.push(n.id); } return l;
+}
+export async function resend(ids) {
+  for (const id of ids) { const n = notes.get(id); if (!n || n.del) continue; if (n.k === 'a' && n.up && (parts.get(id)?.size || 0) < n.up && await blobGet(id)) await save({ ...n, up: 0 }, true); else if (remote.get(id)?.u !== n.u) await store({ ...n, dirty: 1, base: remote.get(id)?.u || 0 }); }
+  await running; await sync();
+}
+export async function quota() { const { storageQuota: q } = await (await api(API + 'about?fields=storageQuota')).json(); return q?.limit ? Math.max(0, q.limit - q.usage) : null; }
 
 /* ---------- Account ---------- */
 async function enter(u) {

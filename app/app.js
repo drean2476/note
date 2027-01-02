@@ -6,7 +6,7 @@ import * as I from './importa.js';
 import { clean, clear, text, title, tagsOf, calc, seal, unseal } from './text.js';
 
 // Versione del sito; nell'app Android si legge dall'APK installato
-const APP = { v: '5.1', b: 26 };
+const APP = { v: '6.0', b: 27 };
 const PREVIEW = !!self.PREVIEW, APK = window.Android || null;   // APK: ponte con l'app Android
 const $ = id => document.getElementById(id);
 const svg = n => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 -960 960 960'); s.setAttribute('class', 'i'); s.setAttribute('aria-hidden', 'true'); const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', icons[n]); s.append(p); return s; };
@@ -46,14 +46,14 @@ const mq = matchMedia('(prefers-color-scheme:dark)');
 function theme() {
   keep('prefs', prefs);
   const r = document.documentElement, host = PREVIEW && r.dataset.theme;
-  r.toggleAttribute('data-amoled', prefs.theme === 'amoled');
+  r.toggleAttribute('data-amoled', prefs.theme === 'amoled'); r.toggleAttribute('data-noglass', prefs.glass === false);
   const ic = prefs.icon === 'tema' ? 'var(--primary)' : ICO[prefs.icon]; ic ? r.style.setProperty('--ic', ic) : r.style.removeProperty('--ic');
   r.toggleAttribute('data-dark', prefs.theme === 'amoled' || prefs.theme === 'dark' || (prefs.theme === 'auto' && (APK ? APK.isDark() : host ? host === 'dark' : mq.matches)));
   r.dataset.seed = prefs.seed; r.dataset.size = prefs.size;
   const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = getComputedStyle(r).getPropertyValue('--surface').trim(); if (m) m.content = getComputedStyle(document.body).backgroundColor; paintBars(); if (cur) hydrate(ed);
 }
 mq.addEventListener('change', theme);
-function paintBars() { if (!APK) return; const c = getComputedStyle(document.body.classList.contains('open') && innerWidth < 720 ? $('editor') : document.body).backgroundColor.match(/[\d.]+/g); if (c) APK.setBars(document.documentElement.hasAttribute('data-dark'), +c[0], +c[1], +c[2]); }
+function paintBars() { if (!APK) return; const c = getComputedStyle(document.body.classList.contains('open') && innerWidth < 640 ? $('editor') : document.body).backgroundColor, v = c.match(/[\d.]+/g), k = /^color\(/.test(c) ? 255 : 1; if (v) APK.setBars(document.documentElement.hasAttribute('data-dark'), ...v.slice(0, 3).map(x => Math.round(x * k))); }
 if (APK) { const bo = new MutationObserver(paintBars); bo.observe(document.body, { attributeFilter: ['class'] }); }
 if (PREVIEW) { const mo = new MutationObserver(theme); mo.observe(document.documentElement, { attributeFilter: ['data-theme'] }); }
 
@@ -169,6 +169,16 @@ const art = k => { const t = h('template'); t.innerHTML = `<svg class="art a-${k
 /* ---------- Ricerca ---------- */
 let finding = false; const filt = new Set();
 const FILT = [['img', 'image', 'Foto', n => info(n).img], ['aud', 'graphic_eq', 'Audio', n => info(n).aud], ['check', 'checklist', 'Liste', n => info(n).check], ['tab', 'table', 'Tabelle', n => info(n).tab], ['rem', 'notifications', 'Promemoria', n => !!effR(n)], ['lock', 'lock', 'Bloccate', n => !!n.lock], ['pin', 'keep', 'Fissate', n => !!n.p]];
+let fdate = null; // [etichetta, dal, al]
+FILT.unshift(['date', 'calendar_month', 'Data', n => !fdate || (mod(n) >= fdate[1] && mod(n) < fdate[2])]);
+const photoText = n => n.lock ? '' : imgIds(n.h).map(i => { const o = S.notes.get('o-' + i); return o?.del ? '' : o?.tx || ''; }).filter(Boolean).join('\n');
+function dateSheet() {
+  const day = k => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + k); return +d; }, y = new Date().getFullYear(), set = v => closeThen(() => { fdate = v; v ? filt.add('date') : filt.delete('date'); finding = !!filt.size || !!$('q').value.trim(); render(); });
+  const L = [['Oggi', day(0), 9e15], ['Ultimi 7 giorni', day(-6), 9e15], ['Ultimi 30 giorni', day(-29), 9e15], ['Quest’anno', +new Date(y, 0, 1), 9e15], ['Anno scorso', +new Date(y - 1, 0, 1), +new Date(y, 0, 1)]], iso = t => t && t < 9e15 ? new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 10) : '';
+  const a = h('input', { type: 'date', class: 'field', 'aria-label': 'Dal', value: iso(fdate?.[1]) }), b = h('input', { type: 'date', class: 'field', 'aria-label': 'Al', value: fdate?.[2] < 9e15 ? iso(fdate[2] - DAY / 2) : '' }), at = v => { const [Y, M, D] = v.split('-').map(Number); return +new Date(Y, M - 1, D); }, f = t => dt(t, { day: 'numeric', month: 'short' });
+  sheet(h('h2', {}, 'Data della nota'), h('p', {}, 'Conta l’ultima modifica.'), h('div', { class: 'group', style: 'margin-top:12px' }, item(fdate ? 'history' : 'check', 'Qualsiasi data', null, () => set(null)), L.map(v => item(fdate?.[0] === v[0] ? 'check' : 'today', v[0], null, () => set(v)))),
+    h('h3', {}, 'Scegli il periodo'), h('div', { class: 'two' }, h('label', {}, 'Dal', a), h('label', {}, 'Al', b)), h('div', { class: 'acts end' }, h('button', { class: 'btn fill', onclick: () => { let x = a.value ? at(a.value) : 0, z = b.value ? at(b.value) : 0; if (!x && !z) return snack('Scegli almeno una data'); if (x && z && z < x) [x, z] = [z, x]; const e = z ? new Date(z) : 0; if (e) e.setDate(e.getDate() + 1); set([x && z ? `${f(x)} – ${f(z)}` : x ? 'Dal ' + f(x) : 'Fino al ' + f(z), x, e ? +e : 9e15]); } }, 'Applica')));
+}
 const words = () => flat($('q').value).split(/\s+/).filter(Boolean);
 // Evidenzia le parole cercate; il testo resta testo
 function hl(t, ws) {
@@ -177,7 +187,7 @@ function hl(t, ws) {
   const o = []; for (let i = 0; i < t.length;) { let j = i; while (j < t.length && on[j] === on[i]) j++; const x = t.slice(i, j); o.push(on[i] ? h('mark', { class: 'hit' }, x) : x); i = j; } return o;
 }
 function drawFilters() {
-  $('folders').replaceChildren(...FILT.map(([k, i, l]) => h('button', { 'aria-pressed': String(filt.has(k)), onclick: () => { filt.has(k) ? filt.delete(k) : filt.add(k); render(); } }, svg(i), l))); $('folders').scrollLeft = 0;
+  $('folders').replaceChildren(...FILT.map(([k, i, l]) => h('button', { 'aria-pressed': String(filt.has(k)), onclick: () => { if (k === 'date') return dateSheet(); filt.has(k) ? filt.delete(k) : filt.add(k); render(); } }, svg(i), k === 'date' && fdate ? fdate[0] : l))); $('folders').scrollLeft = 0;
 }
 $('folders').addEventListener('pointerdown', e => { if (finding && e.pointerType === 'mouse') e.preventDefault(); });
 $('q').addEventListener('focus', () => { if (!finding) { finding = true; render(); } });
@@ -207,20 +217,23 @@ function row(n, q) {
   const prog = !n.lock && i.tot > 0 && !q ? h('span', { class: 'prog' }, h('i', {}, h('b', { style: `width:${(i.tot - i.open.length) / i.tot * 100}%` })), i.open.length ? `${i.tot - i.open.length} di ${i.tot}` : 'Completata') : null;
   let sn = n.lock ? 'Bloccata' : i.x.split('\n').slice(1).filter(x => x && (q || !/^[☐☑]/.test(x))).join(' ').slice(0, 160);
   const ws = q ? words() : [];
-  if (ws.length && !n.lock) { const b = i.x.split('\n').slice(1).join(' '), k = Math.min(...ws.map(w => { const j = flat(b).indexOf(w); return j < 0 ? 1e9 : j; })); if (k > 34 && k < 1e9) sn = '…' + b.slice(k - 18, k + 130); }
+  if (ws.length && !n.lock) { const b = i.x.split('\n').slice(1).join(' '), k = Math.min(...ws.map(w => { const j = flat(b).indexOf(w); return j < 0 ? 1e9 : j; })); if (k > 34 && k < 1e9) sn = '…' + b.slice(k - 18, k + 130);
+    if (k === 1e9 && !ws.some(w => flat(n.t).includes(w))) { const f = photoText(n).replace(/\n/g, ' '), j = Math.min(...ws.map(w => { const a = flat(f).indexOf(w); return a < 0 ? 1e9 : a; })); if (j < 1e9) sn = 'Nella foto: ' + (j > 4 ? '…' : '') + f.slice(j > 4 ? j : 0, j + 130); } }
   const left = n.s === 'x' ? Math.max(0, 30 - Math.floor((Date.now() - n.dx) / DAY)) : 0;
-  const im = !n.lock && n.h.match(/<img data-id="((?!a-)[^"]+)"/)?.[1], src = im && imgSrc(im);
+  const cv = coverOf(n), im = !n.lock && n.h.match(/<img data-id="((?!a-)[^"]+)"/)?.[1], src = im && imgSrc(im);
   const meta = h('small', {}, n.s === 'x' ? `${left} ${left === 1 ? 'giorno rimasto' : 'giorni rimasti'}` : short(d), n.cf ? ' · Copia da unire' : '', (where === 'all' || q || where[0] === '#') && homeOf(n) ? h('span', {}, svg('folder'), nameOf(homeOf(n))) : null);
   let e;
   if (prefs.view === 'gallery') {
     const th = h('div', { class: 'thumb doc' });
     if (n.lock) th.append(h('div', { class: 'big' }, svg('lock-fill')));
     else { const t = h('template'); t.innerHTML = clean(n.h); th.append(...[...t.content.childNodes].slice(0, 14)); hydrate(th); th.querySelectorAll('a').forEach(a => a.removeAttribute('href')); }
+    if (cv) th.prepend(coverEl(cv));
     e = h('button', { class: 'gal' }, th, h('b', {}, n.p && svg('keep-fill'), n.t || 'Nuova nota'), meta);
   } else {
     const fo = S.notes.get(homeOf(n)), sh = (where === 'all' || q || where[0] === '#') && fo;
-    e = h('button', { class: 'row' }, h('div', {}, h('b', {}, n.lock && svg('lock-fill'), h('span', {}, hl(n.t || 'Nuova nota', ws))), h('p', {}, h('time', {}, meta.firstChild.textContent), ...(sn ? hl(sn, ws) : [prog ? 'Lista' : 'Nessun altro testo'])), n.cf || sh || effR(n) || prog ? h('small', {}, sh && sign(fo), [sh && fo.name, n.cf && 'Copia da unire'].filter(Boolean).join(' · '), prog, effR(n) > 0 && h('span', { class: 'bell' }, svg(n.rr ? 'event_repeat' : 'notifications-fill'), whenR(effR(n)))) : null), src && h('img', { src, alt: '' }));
+    e = h('button', { class: 'row' }, h('div', {}, h('b', {}, n.lock && svg('lock-fill'), h('span', {}, hl(n.t || 'Nuova nota', ws))), h('p', {}, h('time', {}, meta.firstChild.textContent), ...(sn ? hl(sn, ws) : [prog ? 'Lista' : 'Nessun altro testo'])), n.cf || sh || effR(n) || prog ? h('small', {}, sh && sign(fo), [sh && fo.name, n.cf && 'Copia da unire'].filter(Boolean).join(' · '), prog, effR(n) > 0 && h('span', { class: 'bell' }, svg(n.rr ? 'event_repeat' : 'notifications-fill'), whenR(effR(n)))) : null), cv ? coverEl(cv) : src && h('img', { src, alt: '' }));
   }
+  if (ICO[n.co]) { e.classList.add('tinto'); e.style.setProperty('--tinta', ICO[n.co]); }
   e.dataset.id = n.id; if (cur?.id === n.id) e.setAttribute('aria-current', 'true');
   if (sel) {
     const on = sel.has(n.id); e.classList.add('pick'); e.setAttribute('aria-pressed', String(on)); e.prepend(h('span', { class: 'tickc' }, svg(on ? 'check_circle-fill' : 'radio_button_unchecked')));
@@ -263,7 +276,7 @@ function render() {
   if (R) placeRec(); if (cur) backlinks();
   if (isR(where)) { $('fab').hidden = !!sel; drawSel(); return drawTasks(ws.length ? ws.join(' ') : ''); }
   if (!q && !pws.length && lkOf(where)) { $('title').textContent = nameOf(where); $('count').textContent = ''; $('fab').hidden = true; drawSel(); return $('list').replaceChildren(h('div', { class: 'none lkd' }, h('div', {}, svg('lock-fill')), h('h2', {}, 'Cartella bloccata'), h('p', {}, 'Le note sono cifrate e nascoste.'), h('button', { class: 'btn fill', onclick: () => openFolder(auto) }, 'Sblocca'))); }
-  const list = (q ? within(where === 'x' ? 'x' : 'all') : within(where)).filter(n => { if (!q) return true; const t = flat(n.t + '\n' + info(n).x); return ws.every(w => t.includes(w)) && FILT.every(([k, , , f]) => !filt.has(k) || f(n)); })
+  const list = (q ? within(where === 'x' ? 'x' : 'all') : within(where)).filter(n => { if (!q) return true; const t = flat(n.t + '\n' + info(n).x + (ws.length ? '\n' + photoText(n) : '')); return ws.every(w => t.includes(w)) && FILT.every(([k, , , f]) => !filt.has(k) || f(n)); })
     .sort((a, b) => k === 't' ? (a.t || '').localeCompare(b.t || '', 'it') : dateOf(b) - dateOf(a));
   $('title').textContent = q ? 'Risultati' : where === 'all' && desk() ? 'Tutte le note' : nameOf(where);
   $('count').textContent = list.length === 1 ? '1 nota' : list.length + ' note';
@@ -292,10 +305,11 @@ $('q').addEventListener('input', render);
 }, { passive: true }); }
 async function wipe(n) { // con la nota spariscono anche le sue immagini, se nessun'altra le usa
   if (S.notes.has('v-' + n.id)) await S.destroy(S.notes.get('v-' + n.id));
-  const ids = [...new Set([...[...(n.h || '').matchAll(/<img data-id="([^"]+)"/g)].map(m => m[1]), ...(n.im || [])])];
+  const ids = [...new Set([...[...(n.h || '').matchAll(/<img data-id="([^"]+)"/g)].map(m => m[1]), ...(n.im || []), ...(isPic(n.cv) ? [n.cv] : [])])];
   await S.destroy(n);
-  for (const i of ids) if (S.notes.get(i) && !live().some(o => o.h?.includes(i) || o.im?.includes(i))) i.startsWith('a-') ? await dropAudio(i) : await S.destroy(S.notes.get(i));
+  for (const i of ids) if (S.notes.get(i) && !live().some(o => o.h?.includes(i) || o.im?.includes(i) || o.cv === i)) i.startsWith('a-') ? await dropAudio(i) : await dropImg(i);
 }
+const dropImg = async i => { const r = S.notes.get(i), o = S.notes.get('o-' + i); if (r && !r.del) await S.destroy(r); if (o && !o.del) await S.destroy(o); };
 async function trash(id) {
   const n = S.notes.get(id); if (!n) return;
   const L = desk() && cur?.id === id ? order() : [], nx = L[L.indexOf(id) + 1] || L[L.indexOf(id) - 1];
@@ -313,7 +327,7 @@ function noteMenu(id) {
   sheet(h('h2', {}, n.t || 'Nuova nota'), h('div', { class: 'quick' }, q(n.p ? 'keep-fill' : 'keep', n.p ? 'Togli' : 'Fissa', () => set({ p: !n.p })), q('drive_file_move', 'Sposta', () => moveSheet(id, f => { set({ f }); guardMove(f); })), open && q('share', 'Condividi', () => share(here ? cur.h : n.h)), q('delete', 'Elimina', () => closeThen(() => trash(id)), 'danger')),
     G(here && !cur.shut && item('find_in_page', 'Trova nella nota', null, () => closeThen(() => findBar())), here && !cur.shut && heads().length > 1 && item('toc', 'Indice', null, tocSheet)),
     G(item(effR(n) ? 'notifications-fill' : 'notifications', 'Promemoria', effR(n) ? whenR(effR(n)) + repL(n) : null, () => remindSheet(id)), n.lock ? item('lock_open', 'Rimuovi il blocco', null, () => closeThen(() => unlockForever(id))) : item('lock', 'Blocca con password', null, () => closeThen(() => lockNote(id))), APK?.actions && !n.lock && !n.isNew && item(pinned().includes(id) ? 'close' : 'call_received', pinned().includes(id) ? 'Togli dalla barra notifiche' : 'Tieni nella barra notifiche', null, () => closeThen(async () => { if (here) await commit(); const on = pinned().includes(id); if (!on) APK.askNotify(); keep('inbarra', on ? pinned().filter(x => x !== id) : [...pinned(), id].slice(-5)); native(); }))),
-    G(n.p && !here && within('all').filter(x => x.p).length > 1 && item('swap_vert', 'Riordina le fissate', null, () => orderSheet('Ordina le note fissate', within('all').filter(x => x.p).sort((a, b) => (a.po ?? -1) - (b.po ?? -1) || dateOf(b) - dateOf(a)).map(x => [x.id, x.t || 'Nuova nota', svg('keep')]), 'po')), item('grid_4x4', 'Sfondo', (BGS.find(b => b[0] === n.bg) || BGS[0])[1], () => paperSheet(id)), S.notes.get('v-' + id)?.list?.length > 0 && open && item('history', 'Cronologia', null, () => historySheet(id)), open && item('picture_as_pdf', 'Esporta in PDF', null, () => closeThen(() => toPdf(n.t, here ? cur.h : n.h))), !here && item('check_circle-fill', 'Seleziona più note', null, () => closeThen(() => startSel(id)))),
+    G(n.p && !here && within('all').filter(x => x.p).length > 1 && item('swap_vert', 'Riordina le fissate', null, () => orderSheet('Ordina le note fissate', within('all').filter(x => x.p).sort((a, b) => (a.po ?? -1) - (b.po ?? -1) || dateOf(b) - dateOf(a)).map(x => [x.id, x.t || 'Nuova nota', svg('keep')]), 'po')), item('palette', 'Aspetto', 'Colore, copertina e foglio', () => paperSheet(id)), S.notes.get('v-' + id)?.list?.length > 0 && open && item('history', 'Cronologia', null, () => historySheet(id)), open && item('picture_as_pdf', 'Esporta in PDF', null, () => closeThen(() => toPdf(n.t, here ? cur.h : n.h))), !here && item('check_circle-fill', 'Seleziona più note', null, () => closeThen(() => startSel(id)))),
     here && h('p', {}, `Creata ${dt(n.cr, { day: 'numeric', month: 'long', year: 'numeric' })}, ${text(cur.h).split(/\s+/).filter(Boolean).length} parole`));
 }
 function moveSheet(id, pick) {
@@ -365,14 +379,16 @@ async function sealImgs(x, p, own) {
   for (const i of imgIds(x)) {
     const r = S.notes.get(i); if (!r || r.del || r.lock || !r.d) continue;
     const shared = live().some(o => o.id !== own && (o.h?.includes(`"${i}"`) || o.im?.includes(i))), id = shared ? S.uid() : i;
-    await S.save({ id, k: 'i', cr: r.cr || Date.now(), d: '', lock: await seal(r.d, p, salt()) }, true); imgMem.set(id, r.d); if (shared) x = x.replaceAll(`data-id="${i}"`, `data-id="${id}"`);
+    await S.save({ id, k: 'i', cr: r.cr || Date.now(), d: '', lock: await seal(r.d, p, salt()) }, true); imgMem.set(id, r.d); if (!shared && S.notes.has('o-' + i) && !S.notes.get('o-' + i).del) await S.destroy(S.notes.get('o-' + i)); if (shared) x = x.replaceAll(`data-id="${i}"`, `data-id="${id}"`);
   } return x;
 }
 async function sealNote(id, p, byFolder) {
   if (cur?.id === id && !cur.shut) await commit(); const n = S.notes.get(id); if (!n || n.del || n.lock || hasAudio(n)) return false;
   const x = await sealImgs(n.h, p, id), l = await seal(x, p, salt()); if (S.notes.has('v-' + id)) await S.destroy(S.notes.get('v-' + id));
   const now = S.notes.get(id); if (!now || now.del || now.lock || now.h !== n.h) return false; // cambiata nel frattempo: si riprova al prossimo giro
-  await S.save({ ...now, h: '', lock: l, im: imgIds(x), lf: byFolder ? 1 : null }, true);
+  const pic = isPic(now.cv) ? now.cv : ''; // la copertina con foto si toglie: resterebbe visibile
+  await S.save({ ...now, h: '', lock: l, im: imgIds(x), lf: byFolder ? 1 : null, ...(pic ? { cv: null } : {}) }, true);
+  if (pic) { if (cur?.id === id) { cur.cv = null; paper(); } if (!live().some(o => o.cv === pic || o.h?.includes(pic) || o.im?.includes(pic))) await dropImg(pic); }
   if (cur?.id === id) { if (x !== n.h) show(S.notes.get(id), { h: x, p }); else { cur.lock = l; cur.pw = p; cur.u = S.notes.get(id).u; bar(); } } return true;
 }
 async function unsealNote(id, p) {
@@ -395,7 +411,7 @@ function lockFolder(f) {
 const unlockFolder = f => withPw('Rimuovi il blocco', 'Inserisci la password: le note torneranno normali.', 'Rimuovi', async p => { const ids = inside(f.id); await S.save({ ...S.notes.get(f.id), lk: null }, true); for (const n of live()) if (n.lf && ids.includes(n.f) && !inLk(n)) await unsealNote(n.id, p); render(); snack('Blocco della cartella rimosso'); });
 
 /* ---------- Editor ---------- */
-const ed = $('ed'), narrow = () => innerWidth < 720;
+const ed = $('ed'), narrow = () => innerWidth < 640;
 let saveT = 0, edLayer = false, rng = null;
 const cmd = (c, v) => { ed.focus({ preventScroll: true }); document.execCommand(c, false, v); };
 try { document.execCommand('defaultParagraphSeparator', false, 'div'); } catch { }
@@ -470,7 +486,7 @@ async function newNote(html) {
   const r = document.createRange(); r.setStart(ed.firstChild, 0); const s = getSelection(); s.removeAllRanges(); s.addRange(r); ed.focus(); fabOpen(F); moving();
 }
 $('fab').onclick = () => create();
-const tplSheet = () => sheet(h('h2', {}, 'Nuova da modello'), h('div', { class: 'group', style: 'margin-top:14px' }, TPL.map(([i, t, , f]) => item(i, t, null, () => closeThen(() => newNote(f()))))));
+const tplSheet = () => sheet(h('h2', {}, 'Nuova da modello'), h('div', { class: 'group', style: 'margin-top:14px' }, item('document_scanner', 'Scansione di un documento', null, () => scan(true)), TPL.map(([i, t, , f]) => item(i, t, null, () => closeThen(() => newNote(f()))))));
 press($('fab'), () => isR(where) ? taskSheet() : tplSheet());
 // Modelli: proposti finché la nota nuova è vuota
 const ul = (c, a) => `<ul class="${c}">${a.map(x => `<li>${x}</li>`).join('')}</ul>`, B0 = '<br>';
@@ -554,7 +570,7 @@ ed.addEventListener('click', e => {
   else if (a) { e.preventDefault(); const u = a.getAttribute('href'); if (u.startsWith('#n-')) { const id = u.slice(3), n = S.notes.get(id); n && !n.del ? edit(id) : snack('La nota collegata non esiste più'); } else APK ? APK.openUrl(u) : window.open(u, '_blank', 'noopener'); }
   else if (du) { ed.blur(); dueSheet(du); }
   else if (im?.dataset.id?.startsWith('a-')) play(im.dataset.id);
-  else if (im) sheet(h('img', { src: im.src, alt: 'Allegato', class: 'full' }), cur.s !== 'x' && h('div', { class: 'acts end' }, h('button', { class: 'btn err', onclick: () => closeThen(() => { im.remove(); touch(true); }) }, 'Rimuovi'), h('button', { class: 'btn fill', onclick: back }, 'Chiudi')));
+  else if (im) sheet(h('img', { src: im.src, alt: 'Allegato', class: 'full' }), !PREVIEW && !cur.lock && h('div', { class: 'group', style: 'margin-top:12px' }, item('text_snippet', 'Copia il testo della foto', null, () => copyText(im.dataset.id))), cur.s !== 'x' && h('div', { class: 'acts end' }, h('button', { class: 'btn err', onclick: () => closeThen(() => { im.remove(); touch(true); }) }, 'Rimuovi'), h('button', { class: 'btn fill', onclick: back }, 'Chiudi')));
 });
 
 // La voce completata scivola in fondo alla lista; se la riapri torna su
@@ -828,8 +844,47 @@ async function addFiles(fs) {
 const pickImg = cam => { const f = h('input', { type: 'file', accept: 'image/*', multiple: !cam, capture: cam ? 'environment' : null }); f.onchange = () => addFiles([...f.files]); f.click(); };
 function attach() {
   sheet(h('h2', {}, 'Aggiungi'), h('div', { class: 'group', style: 'margin-top:14px' },
-    item('image', 'Foto o immagine', null, () => { pickImg(); back(); }), item('photo_camera', 'Scatta una foto', null, () => { pickImg(true); back(); }),
+    item('image', 'Foto o immagine', null, () => { pickImg(); back(); }), item('photo_camera', 'Scatta una foto', null, () => { pickImg(true); back(); }), item('document_scanner', 'Scansiona un documento', 'Ritaglia, raddrizza e pulisce il foglio', () => scan()),
     item('draw', 'Disegno', null, sketch), item('mic', 'Registra audio', 'Continua anche a schermo spento', () => closeThen(record)), item('link', 'Link web', null, linkSheet), item('edit_note', 'Collega un’altra nota', null, noteLink)));
+}
+/* ---------- Scansione ---------- */
+async function saveBlob(name, blob) {
+  if (APK?.fileChunk) { if (cacheBusy) return snack('Attendi la fine del backup'); cacheBusy = true; try { await toCache(blob); APK.fileSave(name, blob.type); } finally { cacheBusy = false; } return; }
+  const a = h('a', { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+async function scan(fresh) { // ogni pagina: foto, quattro angoli, giri di 90°
+  const X = await import('./scan.js'), pages = []; let mode = 'doc', busy = false; if (!fresh && cur) await commit();
+  const choose = cam => { const f = h('input', { type: 'file', accept: 'image/*', multiple: !cam, capture: cam ? 'environment' : null }); f.onchange = () => load([...f.files]); f.click(); };
+  const load = async fs => {
+    const add = []; for (const f of fs) { const u = URL.createObjectURL(f); try { const i = new Image(); i.src = u; await i.decode(); const src = X.fit(i, 2400); add.push({ src, q: X.detect(src) || X.FULL(), r: 0 }); } catch (e) { console.error(e); snack('Immagine non leggibile'); } URL.revokeObjectURL(u); }
+    if (!add.length || !sheetOpen) return; pages.push(...add); add.length === 1 ? crop(pages.length - 1, true) : list();
+  };
+  const wait = () => new Promise(k => setTimeout(k, 30)), make = async p => { const k = JSON.stringify([p.q, p.r, mode]); if (p.k !== k) { p.out = X.clean(X.turn(X.warp(p.src, p.q), p.r), mode); p.k = k; await wait(); } return p.out; };
+  const start = () => sheet(h('h2', {}, 'Scansiona un documento'), h('p', {}, 'Inquadra il foglio intero su uno sfondo scuro: i bordi si trovano da soli.'), h('div', { class: 'group', style: 'margin-top:14px' }, !desk() && item('photo_camera', 'Fotografa', null, () => choose(true)), item('image', 'Scegli una foto', 'Anche più di una', () => choose(false))));
+  const crop = (i, isNew) => {
+    const p = pages[i], q0 = p.q.map(x => [...x]); sheet(h('h2', {}, 'Regola i bordi'), X.cropper(h, p.src, p.q), h('div', { class: 'acts end' }, h('button', { class: 'btn text', onclick: () => { p.q.splice(0, 4, ...X.FULL()); crop(i, isNew); } }, 'Foto intera'), h('button', { class: 'btn fill', onclick: list }, 'Continua')));
+    $('sheetwrap').classList.add('wide'); $('sheet').firstChild.prepend(btn('arrow_back', isNew && pages.length === 1 ? 'Ricomincia' : 'Indietro', () => { if (isNew) pages.splice(i, 1); else p.q.splice(0, 4, ...q0); pages.length ? list() : start(); }));
+  };
+  const list = async () => {
+    const box = h('div', { class: 'pgs' }), n = pages.length;
+    sheet(h('h2', {}, n === 1 ? '1 pagina' : n + ' pagine'), h('div', { class: 'seg', style: 'margin-top:14px' }, [['doc', 'Documento'], ['bw', 'B/N'], ['col', 'Originale']].map(([k, l]) => h('button', { 'aria-pressed': String(mode === k), onclick: () => { mode = k; list(); } }, l))), box,
+      h('div', { class: 'group' }, !desk() && item('photo_camera', 'Fotografa un’altra pagina', null, () => choose(true)), item('add_photo_alternate', 'Aggiungi foto', null, () => choose(false))),
+      h('div', { class: 'acts end' }, h('button', { class: 'btn tonal', onclick: () => act(toFile) }, 'Salva PDF'), h('button', { class: 'btn fill', onclick: () => act(toNote) }, 'Metti nella nota')));
+    $('sheetwrap').classList.add('wide');
+    const m = mode; for (const p of [...pages]) { const pic = h('button', { class: 'pg', 'aria-label': 'Regola i bordi', onclick: () => crop(pages.indexOf(p)) }); box.append(h('div', {}, pic, h('div', {}, btn('rotate_right', 'Ruota', () => { p.r++; list(); }), btn('delete', 'Togli la pagina', () => { pages.splice(pages.indexOf(p), 1); pages.length ? list() : start(); })))); p.pic = pic; }
+    for (const p of [...pages]) { await wait(); if (m !== mode || !box.isConnected) return; const t = X.fit(await make(p), 420); p.pic.replaceChildren(t); }
+  };
+  const act = async f => { if (busy) return; busy = true; snack('Preparo le pagine…'); try { await f(); } catch (e) { console.error(e); snack('Scansione non riuscita: prova con meno pagine'); } busy = false; };
+  const day = () => dt(Date.now(), { day: 'numeric', month: 'long' });
+  const toFile = async () => { const o = []; for (const p of pages) o.push(await make(p)); const b = await X.pdf(o); await saveBlob(`Scansione ${new Date().toLocaleDateString('sv')}.pdf`, b); snack('PDF pronto'); };
+  const toNote = async () => {
+    const d = []; for (const p of pages) d.push(await shrink(await make(p)));
+    closeThen(async () => {
+      if (fresh || !cur || cur.shut) { if (lkOf(real(where)) && !pws.length) return openFolder(() => snack('Ripeti la scansione')); await edit(S.uid(), `<h1>Scansione del ${clear(day())}</h1><div><br></div>`); cur.h = ''; await commit(); caret(ed.lastElementChild); rng = null; }
+      for (const x of d) await putImage(x); snack(d.length === 1 ? 'Pagina aggiunta' : d.length + ' pagine aggiunte');
+    });
+  };
+  start();
 }
 function insertLink(u, l) { restore(); cmd('insertHTML', `<a href="${clear(u)}">${clear(l)}</a>&nbsp;`); touch(true); }
 function linkSheet() {
@@ -966,7 +1021,7 @@ function drawMenu() {
       PREVIEW ? item('cloud_off', 'Accedi con Google', 'Non disponibile in anteprima', then(() => snack('L’accesso funziona nell’app'))) : !u ? item('cloud_done', 'Accedi con Google', 'Ritrova le note ovunque', then(signin))
         : item(STATE[st.state][0], st.error ? 'Sincronizzazione interrotta' : 'Sincronizza ora', st.error ? errText(st.error) : STATE[st.state][1], () => st.error === 'login' || st.error === 'scope' ? closeThen(signin) : S.sync()),
       inst && item('download', 'Installa Note', 'Si apre in una finestra sua, come un programma', () => { const e = inst; inst = null; closeThen(() => e.prompt()); }),
-      item('settings', 'Impostazioni', null, then(settings)),
+      u && item('verified', 'Controllo sincronizzazione', null, then(syncSheet)), item('settings', 'Impostazioni', null, then(settings)),
       u && item('logout', 'Esci', null, then(() => { const p = S.pending(); confirmSheet('Uscire?', p ? `Ci sono ${p} modifiche non ancora inviate: resteranno su questo dispositivo e partiranno al prossimo accesso.` : 'Le note restano nel tuo Google Drive e spariscono da questo dispositivo.', 'Esci', () => S.logout()); }))));
 }
 $('accBtn').onclick = () => { $('menuwrap').hidden = false; drawMenu(); $('menu').focus({ preventScroll: true }); openLayer(() => { $('menuwrap').hidden = true; $('accBtn').focus({ preventScroll: true }); }); };
@@ -982,9 +1037,11 @@ function settings() {
     h('h3', {}, 'Dimensione del testo nelle note'), seg([['s', 'Piccola'], ['m', 'Media'], ['l', 'Grande']], prefs.size, v => { prefs.size = v; theme(); settings(); }),
     h('h3', {}, 'Voci completate in fondo alla lista'), toggle('Voci completate in fondo alla lista', prefs.sink, v => { prefs.sink = v; theme(); settings(); }),
     h('h3', {}, 'Salva le registrazioni'), seg([['drive', 'Anche su Drive'], ['loc', 'Solo qui']], prefs.audio === 'loc' ? 'loc' : 'drive', v => { prefs.audio = v; theme(); settings(); }),
+    !PREVIEW && h('h3', {}, 'Cerca il testo nelle foto'), !PREVIEW && toggle('Cerca il testo nelle foto', prefs.ocr !== false, v => { prefs.ocr = v; theme(); settings(); ocrPlan(500); }),
     APK?.lockState && APK.lockState() !== 'no' && h('div', { class: 'group', style: 'margin-top:22px' }, item(APK.lockState() === 'on' ? 'lock-fill' : 'lock_open', 'Blocca l’app', APK.lockState() === 'on' ? 'Attivo: tocca per disattivarlo' : 'Si apre solo con impronta o PIN del telefono', () => APK.lockSet(APK.lockState() !== 'on'))),
     APK?.bioState?.() === 'saved' && h('div', { class: 'group', style: 'margin-top:22px' }, item('fingerprint', 'Sblocco con impronta attivo', 'Tocca per disattivarlo', () => { APK.bioClear(); settings(); })),
     h('h3', {}, 'Tema'), seg([['auto', 'Sistema'], ['light', 'Chiaro'], ['dark', 'Scuro'], ['amoled', 'AMOLED']], prefs.theme, v => { prefs.theme = v; theme(); settings(); }),
+    h('h3', {}, 'Effetto vetro'), toggle('Effetto vetro', prefs.glass !== false, v => { prefs.glass = v; theme(); settings(); }),
     h('h3', {}, 'Colore'), h('div', { class: 'sw' }, Object.entries(SEEDS).map(([k, c]) => h('button', { 'aria-label': k, 'aria-pressed': String(k === prefs.seed), style: 'background:' + c, onclick: () => { prefs.seed = k; theme(); settings(); } }, k === prefs.seed ? svg('check') : ''))),
     h('div', { class: 'group', style: 'margin-top:14px' }, APK?.accent() ? item(prefs.seed === 'foto' && read('foto', {}).sys ? 'check' : 'sync', 'Colore adattivo', 'Segue da solo lo sfondo del telefono', () => sysColor(true)) : null, item(prefs.seed === 'foto' && !read('foto', {}).img && !read('foto', {}).sys ? 'check' : 'palette', 'Scegli un colore', 'Qualsiasi tinta, con l’intensità che vuoi', colorSheet), item(prefs.seed === 'foto' && read('foto', {}).img ? 'check' : 'image', 'Adatta a un’immagine', 'Per esempio lo sfondo del telefono', pickTheme)),
     h('h3', {}, 'Colore delle icone'), swatches(prefs.icon === 'tema' ? '-' : prefs.icon, k => { prefs.icon = k; theme(); render(); settings(); }, 'var(--on-surface-variant)'), h('div', { class: 'group', style: 'margin-top:14px' }, item(prefs.icon === 'tema' ? 'check' : 'palette', 'Segui il colore del tema', null, () => { prefs.icon = 'tema'; theme(); render(); settings(); })),
@@ -1020,7 +1077,7 @@ function aboutSheet() {
     h('div', { class: 'group', style: 'margin-top:14px' }, item('content_copy', 'Copia i dettagli', 'Utili per segnalare un problema', async () => {
       const t = `Note ${i.v} (build ${i.b}), ${i.os}` + (web ? `, motore web Chrome ${web}` : '') + `, schermo ${innerWidth}×${innerHeight}`;
       try { APK ? APK.copy(t) : await navigator.clipboard.writeText(t); snack('Dettagli copiati'); } catch { snack('Copia non riuscita'); }
-    })), h('p', { class: 'lic' }, 'Icone Material Symbols e colori Material: licenza Apache 2.0. Carattere Google Sans Flex: SIL Open Font License 1.1.'));
+    })), h('p', { class: 'lic' }, 'Icone Material Symbols, colori Material e lettura del testo Tesseract: licenza Apache 2.0. Carattere Google Sans Flex: SIL Open Font License 1.1.'));
 }
 function pickTheme() {
   const f = h('input', { type: 'file', accept: 'image/*' });
@@ -1429,6 +1486,7 @@ const pinned = () => read('inbarra', []);
 async function actions() { // "Fatto" premuto in una notifica mentre l'app era chiusa
   let L = []; try { L = JSON.parse(APK?.actions?.() || '[]'); } catch { }
   for (const x of L) {
+    if (x.a === 'spunta') { const n = S.notes.get(x.id), at = (x.k || '').split('/')[1]; if (!n || n.del) continue; if (n.k === 't') { if (!n.dn && n.r === x.at) await finish(n.id); } else if (at) await editHtml(x.id, t => { const l = [...t.querySelectorAll(`ul.check>li[data-r="${CSS.escape(at)}"]:not([data-d])`)].filter(e => !x.t || ownText(e).slice(0, 120) === x.t); if (!l.length) return false; done(l[0]); }); else if (!n.rr && n.r === x.at) await put1(x.id, { r: null }); continue; }
     if (x.a === 'togli') { keep('inbarra', pinned().filter(i => i !== x.id)); continue; }
     const at = (x.k || '').split('/')[1], n = S.notes.get(x.id); if (!n || n.del) continue;
     if (n.k === 't') { if (!n.dn && (!n.rr || n.r <= Date.now())) await finish(n.id); continue; }
@@ -1522,7 +1580,7 @@ $('swho').onclick = () => { const e = S.status.error; e === 'login' || e === 'sc
 $('dsort').onclick = e => popup(under(e.currentTarget), () => { const o = (k, v, l) => h('button', { class: 'item', 'aria-checked': String(prefs[k] === v), onclick: () => closeThen(() => { prefs[k] = v; theme(); setDesk(); if (k === 'view') { if (v === 'gallery') closeEditor(); render(); auto(); } else render(); }) }, prefs[k] === v ? svg('check') : h('i', { class: 'gap' }), h('span', {}, l)); sheet(h('div', { class: 'group' }, o('view', 'list', 'Elenco'), o('view', 'gallery', 'Griglia')), h('h3', {}, 'Ordina per'), h('div', { class: 'group' }, o('sort', 'u', 'Data di modifica'), o('sort', 'cr', 'Data di creazione'), o('sort', 't', 'Titolo'))); });
 for (const [id, k, lo, hi] of [['rz1', 'w1', 190, 360], ['rz2', 'w2', 240, 520]]) $(id).addEventListener('pointerdown', e => { const x = e.clientX, w = prefs[k] || (k === 'w1' ? 236 : 304), E = $(id); E.setPointerCapture(e.pointerId); E.onpointermove = v => { prefs[k] = Math.round(Math.max(lo, Math.min(hi, w + v.clientX - x))); root.style.setProperty('--' + k, prefs[k] + 'px'); }; E.onpointerup = E.onpointercancel = () => { E.onpointermove = null; keep('prefs', prefs); tableUi(); }; });
 // Impostazioni a schede
-const CAT = { 'Ordina le note per': 'gen', Vista: 'gen', 'Raggruppa per data': 'gen', 'Dimensione del testo nelle note': 'gen', 'Voci completate in fondo alla lista': 'gen', Tema: 'asp', Colore: 'asp', 'Colore delle icone': 'asp', 'Salva le registrazioni': 'dat', Backup: 'dat' };
+const CAT = { 'Ordina le note per': 'gen', Vista: 'gen', 'Raggruppa per data': 'gen', 'Dimensione del testo nelle note': 'gen', 'Voci completate in fondo alla lista': 'gen', Tema: 'asp', 'Effetto vetro': 'asp', 'Cerca il testo nelle foto': 'gen', Colore: 'asp', 'Colore delle icone': 'asp', 'Salva le registrazioni': 'dat', Backup: 'dat' };
 const KEYS = [['Nuova nota o promemoria', 'Alt+N'], ['Cerca tra le note', 'Ctrl+K'], ['Trova nella nota', 'Ctrl+F'], ['Mostra o nascondi le cartelle', 'Ctrl+\\'], ['Concentrazione: solo la nota', 'Ctrl+.'], ['Nota precedente o successiva', '↑  ↓'], ['Scrivi nella nota scelta', 'Invio'], ['Elimina la nota scelta', 'Canc'], ['Titolo, intestazione, sottointestazione, corpo', 'Ctrl+Alt+1…4'], ['Lista da spuntare', 'Ctrl+Maiusc+L'], ['Grassetto, corsivo, sottolineato', 'Ctrl+B  I  U'], ['Seleziona più note', 'Ctrl o Maiusc + clic']];
 // Sul telefono: una scheda arrotondata per ogni gruppo di voci
 function phoneSettings(...kids) {
@@ -1579,9 +1637,27 @@ function orderSheet(t, items, key) {
 
 /* ---------- Sfondo della nota ---------- */
 const BGS = [['', 'Nessuno'], ['lines', 'Righe'], ['grid', 'Quadretti'], ['dots', 'Puntini']];
-const paper = () => { $('pane').dataset.bg = cur && BGS.some(b => b[0] === cur.bg) ? cur.bg : ''; };
+const CVS = ['g1', 'g2', 'g3', 'g4', 'g5', 'g6'], isPic = v => !!v && !CVS.includes(v);
+const coverOf = n => !n.cv ? '' : CVS.includes(n.cv) ? n.cv : !n.lock && imgSrc(n.cv) ? n.cv : '';
+const coverEl = v => h('i', isPic(v) ? { class: 'cv', style: `background-image:url("${imgSrc(v)}")` } : { class: 'cv', 'data-cv': v });
+const paper = () => {
+  $('pane').dataset.bg = cur && BGS.some(b => b[0] === cur.bg) ? cur.bg : ''; const t = cur && ICO[cur.co], v = cur && !cur.shut && coverOf(cur), c = $('cover');
+  $('editor').toggleAttribute('data-tinta', !!t); t ? $('editor').style.setProperty('--tinta', t) : $('editor').style.removeProperty('--tinta');
+  c.hidden = !v; c.replaceChildren(v ? coverEl(v) : ''); paintBars();
+};
 function paperSheet(id) {
-  const draw = () => { const v = S.notes.get(id)?.bg || ''; sheet(sheetHead('Sfondo della nota', true), h('div', { class: 'papers' }, BGS.map(([k, l]) => h('button', { 'aria-pressed': String(k === v), onclick: async () => { if (cur?.id === id) { await commit(); cur.bg = k; paper(); } await S.save({ ...S.notes.get(id), bg: k }, true); draw(); } }, h('i', { 'data-bg': k }), l)))); };
+  const put = async o => {
+    const old = S.notes.get(id)?.cv; if (cur?.id === id) { await commit(); Object.assign(cur, o); paper(); } await S.save({ ...S.notes.get(id), ...o }, true);
+    if ('cv' in o && isPic(old) && old !== o.cv && !live().some(n => n.cv === old || n.h?.includes(old) || n.im?.includes(old))) await dropImg(old); if (sheetOpen) draw();
+  };
+  const pick = () => { const f = h('input', { type: 'file', accept: 'image/*' }); f.onchange = async () => { const x = f.files[0]; if (!x) return; const u = URL.createObjectURL(x); try { const i = new Image(); i.src = u; await i.decode(); const r = blank('i', { d: await shrink(i) }); await S.save(r, true); await put({ cv: r.id }); } catch (e) { console.error(e); snack('Immagine non leggibile'); } URL.revokeObjectURL(u); }; f.click(); };
+  const draw = () => {
+    const n = S.notes.get(id), y = $('sheet').scrollTop, v = n.bg || '', pics = n.lock || inLk(n) ? [] : [...new Set([...(isPic(n.cv) ? [n.cv] : []), ...imgIds(cur?.id === id ? cur.h : n.h)])].filter(imgSrc).slice(0, 5);
+    sheet(sheetHead('Aspetto della nota', true), h('h3', {}, 'Colore'), swatches(n.co || '', k => put({ co: k || null }), 'var(--surface-container-highest)'),
+      h('h3', {}, 'Copertina'), h('div', { class: 'cvs' }, h('button', { 'aria-label': 'Nessuna copertina', 'aria-pressed': String(!n.cv), onclick: () => put({ cv: null }) }, svg('close')), [...CVS, ...pics].map((k, i) => h('button', { 'aria-label': isPic(k) ? 'Foto della nota' : 'Sfumatura ' + (i + 1), 'aria-pressed': String(n.cv === k), onclick: () => put({ cv: k }) }, coverEl(k)))),
+      n.lock || inLk(n) ? h('p', {}, 'Nelle note bloccate la copertina può essere solo una sfumatura: una foto resterebbe visibile.') : h('div', { class: 'group', style: 'margin-top:12px' }, item('add_photo_alternate', 'Scegli una foto', null, pick)),
+      h('h3', {}, 'Foglio'), h('div', { class: 'papers' }, BGS.map(([k, l]) => h('button', { 'aria-pressed': String(k === v), onclick: () => put({ bg: k }) }, h('i', { 'data-bg': k }), l)))); $('sheet').scrollTop = y;
+  };
   draw();
 }
 
@@ -1634,18 +1710,63 @@ function toPdf(t, html) {
   const f = h('iframe', { style: 'position:fixed;width:0;height:0;border:0', 'aria-hidden': 'true' }); f.srcdoc = doc; f.onload = () => { f.contentWindow.onafterprint = () => f.remove(); f.contentWindow.focus(); f.contentWindow.print(); }; document.body.append(f);
 }
 
+/* ---------- Testo nelle foto ---------- */
+// Si legge una foto alla volta, sul dispositivo. Il risultato sta in {k:'o', id:'o-<foto>', tx}, così gli altri dispositivi non rifanno il lavoro.
+let ocrT = 0, ocrOn = false; const ocrBad = new Set(read('ocrno', [])); { const q = read('ocrora', ''); if (q) { ocrBad.add(q); keep('ocrno', [...ocrBad].slice(-200)); keep('ocrora', ''); } } // se la lettura ha chiuso l'app, quella foto si salta
+const ocrTodo = () => { const use = new Set(live().filter(n => n.s !== 'x' && !n.lock).flatMap(n => imgIds(n.h))); return [...use].filter(i => { const r = S.notes.get(i), o = S.notes.get('o-' + i); return r?.k === 'i' && !r.del && !r.lock && r.d && !ocrBad.has(i) && (!o || o.del); }); };
+async function readPhoto(i) {
+  const r = S.notes.get(i); if (!r?.d || r.lock) return ''; const { read: get } = await import('./ocr.js'); keep('ocrora', i);
+  try { const tx = await get(r.d), now = S.notes.get(i); if (now?.d && !now.lock && !now.del) await S.save({ id: 'o-' + i, k: 'o', cr: Date.now(), tx }); return tx; } finally { keep('ocrora', ''); }
+}
+function ocrPlan(ms = 4000) { clearTimeout(ocrT); if (!PREVIEW && ready0 && prefs.ocr !== false && 'DecompressionStream' in self && !(navigator.connection?.saveData && !APK)) ocrT = setTimeout(ocrRun, ms); }
+async function ocrRun() {
+  if (ocrOn || document.hidden) return; ocrOn = true; let i;
+  try { while (!document.hidden && prefs.ocr !== false && (i = ocrTodo()[0])) { try { await readPhoto(i); } catch (e) { console.warn('Testo nelle foto:', e.message); if (/file|fetch|import/i.test(e.message)) break; ocrBad.add(i); } await new Promise(k => setTimeout(k, 400)); } } finally { ocrOn = false; }
+  if ($('q').value.trim()) render();
+}
+addEventListener('visibilitychange', () => document.hidden || ocrPlan());
+async function copyText(i) {
+  const o = S.notes.get('o-' + i); let t = o && !o.del ? o.tx : null; if (t == null) { snack('Leggo il testo…'); try { t = await readPhoto(i); } catch (e) { console.error(e); return snack('Non riesco a leggere questa foto'); } }
+  if (!t) return snack('Nessun testo trovato'); try { APK ? APK.copy(t) : await navigator.clipboard.writeText(t); snack('Testo copiato'); } catch { snack('Copia non riuscita'); }
+}
+
+/* ---------- Controllo della sincronizzazione ---------- */
+let syncDraw = null;
+function syncSheet() {
+  const box = h('div', { id: 'syncw' }); let found = null, busy = false, quota = null;
+  const nameOfRec = n => n.k === 't' ? n.t || 'Promemoria' : n.k === 'f' ? 'Cartella ' + n.name : n.k === 'i' ? 'Una foto' : n.k === 'a' ? 'Registrazione ' + (n.name || '') : n.k ? null : inLk(n) ? 'Nota in una cartella bloccata' : n.t || 'Nuova nota';
+  const row = (k, v, c) => h('div', { class: 'item fact' + (c ? ' ' + c : '') }, h('span', {}, k), h('b', {}, v)), ago = t => { const m = Math.round((Date.now() - t) / 6e4); return !t ? 'Mai' : m < 1 ? 'Adesso' : m < 60 ? `${m} min fa` : dt(t, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
+  const gb = x => (x / 2 ** 30).toLocaleString('it-IT', { maximumFractionDigits: 1 }) + ' GB';
+  const check = async () => { busy = true; found = null; draw(); try { found = await S.verify(); } catch (e) { found = e; } busy = false; draw(); };
+  const fill = (...k) => box.replaceChildren(...k.flat().filter(Boolean));
+  const draw = () => {
+    if (!box.isConnected && syncDraw) return void (syncDraw = null); const st = S.status, r = S.report(), of = a => `${a[0]} di ${a[1]}`, bad = a => a[0] < a[1] ? 'bad' : '';
+    if (!st.user) return fill(h('div', { class: 'sbig off' }, svg('cloud_off'), h('b', {}, 'Nessun account collegato'), h('p', {}, `${r.notes[1] === 1 ? 'La nota sta' : `Le ${r.notes[1]} note stanno`} solo su questo dispositivo.`)), !PREVIEW && h('div', { class: 'acts end' }, h('button', { class: 'btn fill', onclick: () => closeThen(signin) }, 'Accedi con Google')));
+    const names = r.wait.map(nameOfRec).filter(Boolean), miss = Array.isArray(found) ? found.length : 0;
+    fill(h('div', { class: 'sbig ' + st.state }, svg(st.state === 'ok' ? 'verified' : STATE[st.state][0]), h('b', {}, st.state === 'ok' ? 'Tutto al sicuro' : STATE[st.state][1]), h('p', {}, st.error ? errText(st.error) : 'Ultima sincronizzazione: ' + ago(r.last))),
+      h('div', { class: 'group' }, row('Note su Drive', of(r.notes), bad(r.notes)), r.tasks[1] > 0 && row('Promemoria', of(r.tasks), bad(r.tasks)), r.pics[1] > 0 && row('Foto', of(r.pics), bad(r.pics)), r.audio[1] > 0 && row('Registrazioni', of(r.audio), bad(r.audio)), r.local > 0 && row('Registrazioni solo qui', String(r.local)), quota && row('Spazio Google libero', gb(quota))),
+      r.wait.length > 0 && h('h3', {}, r.wait.length === 1 ? '1 modifica da inviare' : r.wait.length + ' modifiche da inviare'), names.length > 0 && h('div', { class: 'group' }, names.slice(0, 5).map(x => h('div', { class: 'item fact' }, h('span', {}, x))), names.length > 5 && h('div', { class: 'item fact' }, h('span', {}, `e altre ${names.length - 5}`))),
+      busy ? h('p', { class: 'chk' }, 'Confronto ogni nota con la copia su Drive…') : found instanceof Error ? h('p', { class: 'chk bad' }, errText(found)) : found ? h('p', { class: 'chk' + (miss ? ' bad' : '') }, miss ? `${miss === 1 ? '1 elemento manca' : miss + ' elementi mancano'} su Drive o ${miss === 1 ? 'è diverso' : 'sono diversi'}.` : 'Controllo riuscito: su Drive c’è la stessa versione di ogni elemento.') : null,
+      h('div', { class: 'acts end' }, st.error === 'login' || st.error === 'scope' ? h('button', { class: 'btn fill', onclick: () => closeThen(signin) }, 'Ricollega') : [miss ? h('button', { class: 'btn tonal', onclick: async () => { await S.resend(found); check(); } }, 'Invia di nuovo') : h('button', { class: 'btn tonal', disabled: busy, onclick: check }, 'Controlla tutto'), h('button', { class: 'btn fill', disabled: st.state === 'sync', onclick: () => S.sync() }, 'Sincronizza')]));
+  };
+  sheet(h('h2', {}, 'Sincronizzazione'), box); syncDraw = null; draw(); syncDraw = draw; if (S.status.user) S.quota().then(q => { quota = q; draw(); }, () => { });
+}
+S.onStatus(() => syncDraw?.());
+
 /* ---------- Integrazione con Android ---------- */
 let bioWait = null;
 const bio = () => new Promise(ok => { bioWait = ok; APK.bioGet(); });
 self.bioDone = p => { bioWait?.(p); bioWait = null; };
 self.bioSaved = ok => snack(ok ? 'Impronta attivata' : 'Impronta non attivata');
 let natT, natLast = '';
+// Le cose con una data, per il widget: è Android a dividerle in scadute e di oggi
+const agendaW = () => agenda().all.filter(x => x.task || !x.n.lock && !inLk(x.n)).slice(0, 60).map(x => { const due = !x.task && !x.bell; return { id: x.n.id, k: due ? x.n.id + '/' + x.at : x.n.id, t: (x.x || 'Voce senza testo').slice(0, 120), s: due ? x.n.t || 'Nota' : '', at: x.at, no: x.bell && x.n.rr ? 1 : 0, rep: x.n.rr && !due ? 1 : 0 }; });
 function native() { // notifiche e widget leggono da qui: mai il testo delle note bloccate
   if (!APK?.publish) return; clearTimeout(natT);
   natT = setTimeout(() => {
     const A0 = live().filter(n => n.s !== 'x'), L = A0.filter(n => !inLk(n)), hide = APK.lockState?.() === 'on';
     const inb = pinned().map(i => S.notes.get(i)).filter(n => n && !n.del && !n.lock && !inLk(n) && n.s !== 'x').map(n => { const l = info(n).x.split('\n').slice(1).filter(x => x.trim()), c = l.filter(x => x[0] === '☑').length; return { id: n.id, t: n.t || 'Nota', x: l.filter(x => x[0] !== '☑').join('\n').slice(0, 900) + (c ? `\n${c === 1 ? '1 completata' : c + ' completate'}` : '') }; });
-    const o = JSON.stringify({ r: alarms(Date.now()).slice(0, 200), ids: [...A0, ...tasks().filter(t => !t.dn)].map(n => n.id).join(' '), n: inb, w: L.slice().sort((a, b) => !!b.p - !!a.p || (a.p && (a.po ?? -1) - (b.po ?? -1)) || mod(b) - mod(a)).slice(0, 5).map(n => ({ id: n.id, t: n.t || 'Nuova nota', x: hide ? '' : n.lock ? 'Bloccata' : info(n).x.split('\n').slice(1).join(' ').slice(0, 90), p: !!n.p })) });
+    const o = JSON.stringify({ r: alarms(Date.now()).slice(0, 200), ids: [...A0, ...tasks().filter(t => !t.dn)].map(n => n.id).join(' '), n: inb, w: L.slice().sort((a, b) => !!b.p - !!a.p || (a.p && (a.po ?? -1) - (b.po ?? -1)) || mod(b) - mod(a)).slice(0, 5).map(n => ({ id: n.id, t: n.t || 'Nuova nota', x: hide ? '' : n.lock ? 'Bloccata' : info(n).x.split('\n').slice(1).join(' ').slice(0, 90), p: !!n.p })), p: agendaW() });
     if (o !== natLast) APK.publish(natLast = o);
   }, 600);
 }
@@ -1653,6 +1774,7 @@ self.nativeIntent = async o => {
   while (layers.length && (sheetOpen || sel || !$('menuwrap').hidden)) { back(); await new Promise(k => setTimeout(k, 120)); }
   if (o.type === 'open') { const n = S.notes.get(o.id); if (n?.k === 't') { if (document.body.classList.contains('open') && narrow()) { back(); await new Promise(k => setTimeout(k, 500)); } if (!isR(where)) go('oggi'); return taskSheet(n.id); } return n && !n.del && n.s !== 'x' ? edit(o.id) : snack('La nota non c’è più'); }
   if (o.type === 'new') return newNote();
+  if (o.type === 'rem' || o.type === 'task') { if (document.body.classList.contains('open') && narrow()) { back(); await new Promise(k => setTimeout(k, 500)); } go('oggi'); return o.type === 'task' ? taskSheet() : undefined; }
   const link = x => clear(x).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}">${u}</a>`), ls = (o.text || '').split('\n').map(x => x.trim());
   const first = o.title || (ls.length > 1 || (ls[0] || '').length <= 80 && !/^https?:/.test(ls[0]) ? ls.shift() : '') || (o.files ? 'Foto condivise' : 'Da un’altra app');
   await edit(S.uid(), `<h1>${clear(first)}</h1>` + ls.map(x => `<div>${link(x) || '<br>'}</div>`).join('')); cur.h = ''; await commit();
@@ -1667,8 +1789,10 @@ S.onChange((ids, remote) => {
     else if (!n.dirty && n.u !== cur.u) { if (n.lock) open(n).then(o => cur?.id === n.id && show(n, o)); else show(n); return; }
   }
   if (ids && cur && ids.some(i => ['i', 'a'].includes(S.notes.get(i)?.k))) hydrate(ed);
-  render(); native(); sweep(); if (!ids && ready0) auto();
+  render(); native(); sweep(); ocrPlan(); syncDraw?.(); if (!ids && ready0) auto();
 });
+// Telefono pieghevole: aprendo lo schermo elenco e nota stanno affiancati, chiudendolo resta la nota
+{ const w = matchMedia('(min-width:640px)'); w.addEventListener('change', () => { if (!w.matches && cur && !edLayer && !desk()) { edLayer = true; openLayer(() => { edLayer = false; closeEditor(); }); } $('editor').getAnimations?.().forEach(a => a.cancel()); paintBars(); tableUi(); if (S.notes.size) render(); }); }
 $('blank').querySelector('.none>div').replaceWith(art('note')); $('blank').querySelector('.none').append(h('div', { class: 'start' }, h('button', { class: 'btn fill', onclick: () => newNote() }, 'Nuova nota'), h('div', {}, h('kbd', {}, 'Alt+N'), 'nuova nota', h('kbd', {}, 'Ctrl+K'), 'cerca')));
 theme(); setDesk(); statusUi(); sysColor(firstRun);
 if (!PREVIEW && history.state?.n) history.replaceState(null, '');
@@ -1676,7 +1800,7 @@ try { await S.init(); } catch (e) { console.error(e); snack('Questo browser non 
 if (self.seedNotes && !S.notes.size) await self.seedNotes(S, title);
 // Dopo 30 giorni le note eliminate spariscono davvero
 for (const n of live()) if (n.s === 'x' && Date.now() - n.dx > 30 * DAY) await wipe(n);
-ready0 = true; render(); auto();
+ready0 = true; render(); auto(); ocrPlan(6000);
 try { const id = new URLSearchParams(location.search).get('apri'); if (id && S.notes.get(id) && !S.notes.get(id).del) { history.replaceState(null, '', location.pathname); nativeIntent({ type: 'open', id }); } } catch { }
 try { const id = sessionStorage.riapri; sessionStorage.removeItem('riapri'); if (id && S.notes.get(id) && !S.notes.get(id).del) peek(id); } catch { }
 if (!read('benvenuto', 0) && !read('account', null)) welcome();
